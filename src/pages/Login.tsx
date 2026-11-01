@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Screentone } from '@/components/layout/Screentone';
 
 export default function Login() {
   const { signIn } = useAuth();
@@ -29,7 +30,16 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
+    // A soft red glow from the top, and the screentone, as in the app.
+    // isolate keeps the screentone above this background.
+    <div
+      className="isolate flex min-h-screen items-center justify-center p-4 sm:p-6"
+      style={{
+        background:
+          'radial-gradient(1200px 600px at 50% -10%, hsl(var(--primary) / 0.09), transparent 60%), hsl(var(--background))',
+      }}
+    >
+      <Screentone className="left-0" />
       <div className="w-full max-w-[400px] animate-fade-up rounded-2xl border border-border bg-card p-6 pt-8 sm:p-8 sm:pt-9">
         <div className="mb-6 flex flex-col items-center gap-3">
           <img

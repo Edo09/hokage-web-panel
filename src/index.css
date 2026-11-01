@@ -205,6 +205,31 @@
     background: hsl(var(--primary));
   }
 
+  /* Screentone slash, from the mobile app: a band of halftone dots in faint
+     brand red off the bottom-left of the page, fading out as it rises. It
+     leans like the top bar's ghost (18°), so the two read as one diagonal
+     across the screen. Fixed behind the content; cards are opaque, so it
+     only shows between them. */
+  .screentone {
+    --tone-h: 62vh;
+    --tone-lean: calc(var(--tone-h) * 0.325); /* tan(18deg) */
+    position: fixed;
+    bottom: 0;
+    z-index: -1;
+    width: calc(230px + var(--tone-lean));
+    height: var(--tone-h);
+    pointer-events: none;
+    background-image: radial-gradient(circle, hsl(var(--primary)) 1.5px, transparent 1.6px);
+    background-size: 8px 8px;
+    clip-path: polygon(calc(var(--tone-lean) - 24px) 0, calc(var(--tone-lean) + 230px) 0, 230px 100%, -24px 100%);
+    -webkit-mask-image: linear-gradient(to top, #000, transparent);
+    mask-image: linear-gradient(to top, #000, transparent);
+    opacity: 0.2;
+  }
+  .dark .screentone {
+    opacity: 0.34;
+  }
+
   /* An input that reads as text until you point at it — for names and
      labels written in place (meal names, option labels, plan titles). */
   .inline-input {

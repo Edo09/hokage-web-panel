@@ -21,8 +21,14 @@ export function TopBar({ title }: { title: string }) {
   const initial = (coach.display_name || 'C').trim().charAt(0).toUpperCase();
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 w-full max-w-[1320px] items-center gap-3 px-4 sm:px-6 md:h-16 md:pr-[max(1.5rem,env(safe-area-inset-right))] lg:px-8 lg:pr-[max(2rem,env(safe-area-inset-right))]">
+    <header className="sticky top-0 z-20 overflow-hidden border-b border-border bg-gradient-to-b from-card/95 to-background/90 backdrop-blur-md">
+      {/* The app's header panel: a skewed ghost of brand red off the top
+          right, leaning the same way as the screentone at the bottom left. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-[60px] -top-10 h-[300px] w-[220px] -skew-x-[18deg] bg-primary/[0.05] dark:bg-primary/[0.08] md:-top-16 md:right-40 md:h-[260px] md:w-[240px]"
+      />
+      <div className="relative mx-auto flex h-14 w-full max-w-[1320px] items-center gap-3 px-4 sm:px-6 md:h-16 md:pr-[max(1.5rem,env(safe-area-inset-right))] lg:px-8 lg:pr-[max(2rem,env(safe-area-inset-right))]">
         <img src="/logo.jpg" alt="" className="h-8 w-8 flex-none rounded-md border border-border object-cover md:hidden" />
         <h1 className="display min-w-0 truncate pt-0.5 text-[24px] leading-[1.3] md:text-[30px]">{title}</h1>
 
