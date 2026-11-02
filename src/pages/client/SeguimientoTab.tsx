@@ -1,14 +1,16 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, AlertCircle, CheckCircle2, TrendingUp } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, ChevronDown, TrendingUp } from 'lucide-react';
 import type { ClientWithMeta, ExerciseCompletionWithContext, ProgramExerciseContext, SetLogWithContext } from '@/types';
 import { getClientCompletions, getClientSetLogs } from '@/services/tracking';
 import { qk } from '@/lib/queryClient';
-import { fmtShort } from '@/lib/utils';
+import { cn, fmtShort, plural } from '@/lib/utils';
 import { useWeightUnit } from '@/hooks/useWeightUnit';
-import { formatWeight } from '@/lib/weightUnit';
+import { formatWeight, type WeightUnit } from '@/lib/weightUnit';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { MuscleMap } from '@/components/muscles/MuscleMap';
 
@@ -166,9 +168,19 @@ export function SeguimientoTab({ client }: { client: ClientWithMeta }) {
   }
   if (isPending) {
     return (
-      <Card className="shadow-none">
-        <div className="p-6 text-center text-[13px] text-faint">Cargando seguimiento…</div>
-      </Card>
+      <div className="flex flex-col gap-4" aria-busy="true">
+        <Skeleton className="h-[320px] rounded-2xl" />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[76px] rounded-xl" />
+          ))}
+        </div>
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-[150px] rounded-2xl" />
+          ))}
+        </div>
+      </div>
     );
   }
   if (groups.length === 0) {
@@ -179,7 +191,7 @@ export function SeguimientoTab({ client }: { client: ClientWithMeta }) {
           <EmptyState
             icon={Activity}
             title="Aún sin registros"
-            description={`Cuando ${(client.display_name ?? client.email).split(' ')[0]} marque un ejercicio como hecho o registre sus series en la app, verás aquí su progreso real frente a lo prescrito.`}
+            description={`Cuando ${(client.display_name ?? client.email).split(' ')[0]} marque ejercicios o registre series en la app, verás aquí su progreso real.`}
           />
         </Card>
       </div>
@@ -190,96 +202,127 @@ export function SeguimientoTab({ client }: { client: ClientWithMeta }) {
     <div className="flex flex-col gap-4">
       <MuscleMap client={client} />
       {summary && (
-        <div className="flex flex-wrap gap-2 text-[12px]">
-          <Chip>{summary.totalSets} series registradas</Chip>
-          <Chip>{summary.totalCompletions} ejercicios marcados como hechos</Chip>
-          <Chip>{summary.exercises} ejercicios</Chip>
-          {summary.last && <Chip>Última actividad {fmtShort(summary.last)}</Chip>}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Metric label="Series" value={summary.totalSets} />
+          <Metric label="Hechos" value={summary.totalCompletions} />
+          <Metric label="Ejercicios" value={summary.exercises} />
+          {summary.last && <Metric label="Última actividad" value={fmtShort(summary.last)} small />}
         </div>
       )}
 
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}>
-        {groups.map((g) => {
-          const shown = g.sets.slice(0, 8);
-          return (
-            <Card key={g.key} className="p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-heading text-sm font-semibold">{g.name}</span>
-                    {g.isUnilateral && (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Por lado</span>
-                    )}
-                  </div>
-                  {g.program && <div className="mt-0.5 text-[11.5px] text-faint">{g.program}</div>}
-                </div>
-                {g.best && (
-                  <span className="flex flex-none items-center gap-1 rounded-lg bg-success/15 px-2 py-1 text-xs font-bold text-success">
-                    <TrendingUp className="h-3 w-3" strokeWidth={2.25} />
-                    1RM est. {formatWeight(g.best.e1rm, unit)}
-                  </span>
-                )}
-              </div>
-
-              <div className="mt-2 rounded-lg bg-muted px-2.5 py-1.5 text-[11.5px] font-semibold text-muted-foreground">
-                Prescrito: {g.presc}
-              </div>
-
-              {g.completedWeeks.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {g.completedWeeks.map((wk) => (
-                    <span
-                      key={wk}
-                      className="flex items-center gap-1 rounded-full bg-success/15 px-2 py-[3px] text-xs font-bold text-success"
-                    >
-                      <CheckCircle2 className="h-3 w-3" strokeWidth={2.25} />
-                      Sem {wk} hecho
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {g.sets.length === 0 ? (
-                <p className="mt-3 text-[12px] text-faint">
-                  Marcado como hecho — sin peso ni repeticiones registradas.
-                </p>
-              ) : (
-                <>
-                  <div className={`${SET_GRID} mt-3 border-b border-border pb-1 text-xs font-medium text-faint`}>
-                    <span>Fecha</span>
-                    <span className="text-center">Sem</span>
-                    <span className="text-center">Serie</span>
-                    <span className="text-right">Peso</span>
-                    <span className="text-center">Reps</span>
-                    <span className="text-center">RIR obj.</span>
-                  </div>
-                  {shown.map((s) => (
-                    <div key={s.id} className={`${SET_GRID} items-center border-b border-border py-[6px] text-[12.5px]`}>
-                      <span className="text-faint">{fmtShort(s.date)}</span>
-                      <span className="text-center text-muted-foreground">{s.week_number}</span>
-                      <span className="text-center text-muted-foreground">{s.set_index}</span>
-                      <span className="text-right font-semibold">{formatWeight(s.weight_kg, unit)}</span>
-                      <span className="text-center text-muted-foreground">{s.reps ?? '—'}</span>
-                      {/* The coach's target, not a client report — RIR is
-                          prescribed, never entered in the app. */}
-                      <span className="text-center text-faint">{g.rirTarget}</span>
-                    </div>
-                  ))}
-                  {g.sets.length > shown.length && (
-                    <div className="pt-2 text-[11.5px] text-faint">+ {g.sets.length - shown.length} series más</div>
-                  )}
-                </>
-              )}
-            </Card>
-          );
-        })}
+        {groups.map((g) => (
+          <ExerciseCard key={g.key} g={g} unit={unit} />
+        ))}
       </div>
     </div>
   );
 }
 
-function Chip({ children }: { children: React.ReactNode }) {
+/** One exercise: what was prescribed and how it's going, with the set table a
+ *  tap away. */
+function ExerciseCard({ g, unit }: { g: ExGroup; unit: WeightUnit }) {
+  const [open, setOpen] = useState(false);
+  const tableId = useId();
+  const shown = g.sets.slice(0, 8);
+
   return (
-    <span className="rounded-full bg-muted px-2.5 py-1 font-semibold text-muted-foreground">{children}</span>
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-semibold">{g.name}</span>
+            {g.isUnilateral && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Por lado</span>
+            )}
+          </div>
+          {g.program && <div className="mt-0.5 text-xs text-faint">{g.program}</div>}
+        </div>
+        {g.best && (
+          <span className="flex flex-none items-center gap-1 rounded-lg bg-success/15 px-2 py-1 text-xs font-bold text-success">
+            <TrendingUp className="h-3 w-3" strokeWidth={2.25} />
+            1RM est. {formatWeight(g.best.e1rm, unit)}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {g.presc !== '—' && (
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{g.presc}</span>
+        )}
+        {g.completedWeeks.length > 0 && (
+          <span className="flex items-center gap-1 text-xs font-semibold text-success">
+            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
+            Hecho en {g.completedWeeks.map((wk) => `S${wk}`).join(' · ')}
+          </span>
+        )}
+      </div>
+
+      {g.sets.length === 0 ? (
+        <p className="mt-3 text-xs text-muted-foreground">Marcado como hecho, sin peso ni repeticiones.</p>
+      ) : (
+        <>
+          {g.best && (
+            <p className="mt-3 text-[13px] text-muted-foreground">
+              Mejor serie{' '}
+              <span className="font-semibold text-foreground">
+                {formatWeight(g.best.weight, unit)} × {g.best.reps}
+              </span>
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls={tableId}
+            className="mt-2 flex items-center gap-1.5 rounded-md py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {open ? 'Ocultar series' : `Ver series (${g.sets.length})`}
+            <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
+          </button>
+          {open && (
+            <div id={tableId} className="mt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-faint">Últimas series</span>
+                <InfoTip label="Qué es el RIR">
+                  RIR son las repeticiones que le quedaban antes del fallo. Es la meta que le pusiste, no algo que el
+                  cliente registre.
+                </InfoTip>
+              </div>
+              <div className={`${SET_GRID} mt-1 border-b border-border pb-1 text-xs font-medium text-faint`}>
+                <span>Fecha</span>
+                <span className="text-center">Sem</span>
+                <span className="text-center">Serie</span>
+                <span className="text-right">Peso</span>
+                <span className="text-center">Reps</span>
+                <span className="text-center">RIR</span>
+              </div>
+              {shown.map((s) => (
+                <div key={s.id} className={`${SET_GRID} items-center border-b border-border py-[6px] text-[13px]`}>
+                  <span className="text-faint">{fmtShort(s.date)}</span>
+                  <span className="text-center text-muted-foreground">{s.week_number}</span>
+                  <span className="text-center text-muted-foreground">{s.set_index}</span>
+                  <span className="text-right font-semibold">{formatWeight(s.weight_kg, unit)}</span>
+                  <span className="text-center text-muted-foreground">{s.reps ?? '—'}</span>
+                  <span className="text-center text-faint">{g.rirTarget}</span>
+                </div>
+              ))}
+              {g.sets.length > shown.length && (
+                <div className="pt-2 text-xs text-faint">+ {plural(g.sets.length - shown.length, 'serie', 'series')} más</div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Metric({ label, value, small }: { label: string; value: string | number; small?: boolean }) {
+  return (
+    <Card className="flex flex-col gap-1 p-3 sm:p-4">
+      <span className="truncate text-xs text-muted-foreground">{label}</span>
+      <span className={cn('display tabular-nums', small ? 'text-[22px]' : 'text-[28px]')}>{value}</span>
+    </Card>
   );
 }

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronLeft, ChevronRight, Dumbbell, Film, ListChecks, Pencil, Plus, Search } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Film, ListChecks, Pencil, Plus, Search } from 'lucide-react';
 import type { Exercise } from '@/types';
 import {
   createExercise,
@@ -25,9 +25,13 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
+import { Field } from '@/components/ui/field';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { Segmented } from '@/components/ui/segmented';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { LibraryGrid, LibrarySkeleton } from '@/components/shared/Library';
 import {
   Dialog,
   DialogContent,
@@ -140,14 +144,15 @@ export default function Exercises() {
       </div>
 
       {isError ? (
-        <Card className="p-6 text-center text-[13px] text-muted-foreground">
-          No se pudo cargar el catálogo.{' '}
-          <button className="font-semibold text-foreground underline underline-offset-4" onClick={() => void refetch()}>
-            Reintentar
-          </button>
+        <Card>
+          <EmptyState icon={AlertCircle} title="No se pudo cargar el catálogo" description="Revisa tu conexión e inténtalo otra vez.">
+            <Button variant="outline" onClick={() => void refetch()}>
+              Reintentar
+            </Button>
+          </EmptyState>
         </Card>
       ) : isPending ? (
-        <Card className="p-6 text-center text-[13px] text-faint">Cargando ejercicios…</Card>
+        <LibrarySkeleton />
       ) : (
         <>
           {/* Search sits directly above the list. Forced white per request. */}
@@ -169,30 +174,17 @@ export default function Exercises() {
           </div>
 
           {group && group.muscles.length > 1 && (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Músculo">
-              {[null, ...group.muscles].map((m) => {
-                const count = m ? scope.filter((e) => e.target_muscle === m).length : scope.length;
-                if (m && count === 0) return null;
-                const active = muscle === m;
-                return (
-                  <button
-                    key={m ?? 'all'}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setMuscle(m)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      active
-                        ? 'border-foreground bg-foreground text-background'
-                        : 'border-border text-muted-foreground hover:border-border-strong',
-                    )}
-                  >
-                    {m ? MUSCLE_LABEL[m] : 'Todos'}{' '}
-                    <span className={active ? 'text-background/70' : 'text-faint'}>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <FilterChips
+              aria-label="Músculo"
+              value={muscle ?? 'all'}
+              onChange={(id) => setMuscle(id === 'all' ? null : id)}
+              options={[
+                { id: 'all', label: 'Todos', count: scope.length },
+                ...group.muscles
+                  .map((m) => ({ id: m, label: MUSCLE_LABEL[m] ?? m, count: scope.filter((e) => e.target_muscle === m).length }))
+                  .filter((o) => o.count > 0),
+              ]}
+            />
           )}
 
           {showList ? (
@@ -201,11 +193,25 @@ export default function Exercises() {
                 <ExerciseRow key={ex.id} ex={ex} showGroup={!inGroup} onEdit={() => setEditing(ex)} />
               ))}
               {filtered.length === 0 && (
-                <div className="px-4 py-8 text-center text-[13px] text-faint">Sin resultados.</div>
+                <EmptyState
+                  icon={Search}
+                  title="Sin resultados"
+                  description={query.trim() ? `Ningún ejercicio coincide con «${query.trim()}».` : 'No hay ejercicios con este filtro.'}
+                >
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQuery('');
+                      setMuscle(null);
+                    }}
+                  >
+                    Quitar filtros
+                  </Button>
+                </EmptyState>
               )}
             </Card>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <LibraryGrid>
               {CATEGORIES.map((cat) => {
                 const list = byCategory.get(cat.id);
                 if (!list) return null;
@@ -233,7 +239,7 @@ export default function Exercises() {
                   onOpen={() => open(UNSORTED)}
                 />
               )}
-            </div>
+            </LibraryGrid>
           )}
         </>
       )}
@@ -271,7 +277,7 @@ function CategoryCard({
     <button
       type="button"
       onClick={onOpen}
-      className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left text-card-foreground shadow-card transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card p-4 text-left text-card-foreground shadow-card transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex w-[66px] flex-none justify-center">{art}</span>
       <span className="min-w-0 flex-1">
@@ -358,8 +364,8 @@ function Flag({ on, icon: Icon, label }: { on: boolean; icon: typeof Film; label
     <span
       title={on ? label : `Sin ${label.toLowerCase()}`}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold',
-        on ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-faint',
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
+        on ? 'bg-success/10 text-success' : 'bg-muted text-faint',
       )}
     >
       <Icon className="h-3 w-3" strokeWidth={2} />
@@ -414,6 +420,9 @@ function ExerciseEditor({
   const [bodyPartId, setBodyPartId] = useState(row?.body_part_id ?? '');
   const [es, setEs] = useState(stepsToText(row?.instructions_es ?? null));
   const [en, setEn] = useState(stepsToText(row?.instructions_en ?? null));
+  // One steps box at a time; both are saved.
+  const [lang, setLang] = useState<'es' | 'en'>(!es.trim() && en.trim() ? 'en' : 'es');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const { data: bodyParts } = useQuery({
@@ -465,58 +474,40 @@ function ExerciseEditor({
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-              <Label htmlFor="ex-name">Nombre</Label>
-              <Input
-                id="ex-name"
-                placeholder="Ej. Sentadilla Búlgara con Mancuernas"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus={isNew}
-              />
-            </div>
-          </div>
+          <Field label="Nombre" htmlFor="ex-name">
+            <Input
+              id="ex-name"
+              placeholder="Ej. Sentadilla Búlgara con Mancuernas"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus={isNew}
+            />
+          </Field>
 
-          <div className="flex flex-wrap gap-3">
-            <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-              <Label htmlFor="ex-muscle">Músculo principal</Label>
-              <Select value={targetMuscle} onValueChange={setTargetMuscle}>
-                <SelectTrigger id="ex-muscle">
-                  <SelectValue placeholder="Sin asignar" />
-                </SelectTrigger>
-                <SelectContent>
-                  {MUSCLES.map((m) => {
-                    const cat = findCategory(categoryOf({ target_muscle: m }));
-                    const label = MUSCLE_LABEL[m];
-                    return (
-                      <SelectItem key={m} value={m}>
-                        {cat && cat.label !== label ? `${cat.label} · ${label}` : label}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex w-[200px] flex-col gap-1.5">
-              <Label htmlFor="ex-bp">Grupo muscular</Label>
-              <Select value={bodyPartId || inferredBodyPart || ''} onValueChange={setBodyPartId}>
-                <SelectTrigger id="ex-bp">
-                  <SelectValue placeholder="Sin asignar" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(bodyParts ?? []).map((bp) => (
-                    <SelectItem key={bp.id} value={bp.id}>
-                      {bp.name}
+          <Field label="Músculo principal" htmlFor="ex-muscle">
+            <Select value={targetMuscle} onValueChange={setTargetMuscle}>
+              <SelectTrigger id="ex-muscle">
+                <SelectValue placeholder="Sin asignar" />
+              </SelectTrigger>
+              <SelectContent>
+                {MUSCLES.map((m) => {
+                  const cat = findCategory(categoryOf({ target_muscle: m }));
+                  const label = MUSCLE_LABEL[m];
+                  return (
+                    <SelectItem key={m} value={m}>
+                      {cat && cat.label !== label ? `${cat.label} · ${label}` : label}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </Field>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ex-url">URL del GIF / video (bucket exercise-media)</Label>
+          <Field
+            label="Demo (GIF o video)"
+            htmlFor="ex-url"
+            tip="Pega el enlace del archivo. Los demos viven en el almacenamiento «exercise-media»."
+          >
             <Input
               id="ex-url"
               placeholder="https://…/exercise-media/nombre.gif"
@@ -530,33 +521,65 @@ function ExerciseEditor({
                 className="mt-1 h-40 w-40 rounded-xl border border-border object-cover"
               />
             )}
-          </div>
+          </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ex-es">Instrucciones (Español)</Label>
-              <Textarea
-                id="ex-es"
-                rows={8}
-                placeholder={'Un paso por línea…'}
-                value={es}
-                onChange={(e) => setEs(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="ex-en">Instructions (English)</Label>
-              <Textarea
-                id="ex-en"
-                rows={8}
-                placeholder={'One step per line…'}
-                value={en}
-                onChange={(e) => setEn(e.target.value)}
-              />
-            </div>
+          <Field
+            label="Pasos"
+            htmlFor={lang === 'es' ? 'ex-es' : 'ex-en'}
+            tip="Una línea por paso: la app los numera. Déjalo vacío para quitar las instrucciones. Se guardan en español e inglés."
+          >
+            <Segmented
+              size="sm"
+              aria-label="Idioma de los pasos"
+              value={lang}
+              onChange={setLang}
+              options={[
+                { value: 'es', label: 'Español' },
+                { value: 'en', label: 'English' },
+              ]}
+              className="self-start"
+            />
+            {lang === 'es' ? (
+              <Textarea id="ex-es" rows={7} placeholder="Un paso por línea…" value={es} onChange={(e) => setEs(e.target.value)} />
+            ) : (
+              <Textarea id="ex-en" rows={7} placeholder="One step per line…" value={en} onChange={(e) => setEn(e.target.value)} />
+            )}
+          </Field>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setMoreOpen((o) => !o)}
+              aria-expanded={moreOpen}
+              aria-controls="ex-more"
+              className="flex items-center gap-1.5 rounded-md py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Más opciones
+              <ChevronDown className={cn('h-4 w-4 transition-transform', moreOpen && 'rotate-180')} />
+            </button>
+            {moreOpen && (
+              <div id="ex-more" className="mt-2">
+                <Field
+                  label="Grupo muscular"
+                  htmlFor="ex-bp"
+                  tip="La app lo usa para agrupar. Si lo dejas, sigue al músculo principal."
+                >
+                  <Select value={bodyPartId || inferredBodyPart || ''} onValueChange={setBodyPartId}>
+                    <SelectTrigger id="ex-bp">
+                      <SelectValue placeholder="Sin asignar" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(bodyParts ?? []).map((bp) => (
+                        <SelectItem key={bp.id} value={bp.id}>
+                          {bp.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+            )}
           </div>
-          <p className="text-[11.5px] text-faint">
-            Cada línea es un paso numerado en la app. Deja el campo vacío para quitar las instrucciones.
-          </p>
         </div>
 
         <DialogFooter>

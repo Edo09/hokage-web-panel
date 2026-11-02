@@ -1,23 +1,28 @@
 import type { MembershipStatus } from '@/types';
 import { cn, STATUS_LABELS } from '@/lib/utils';
 
-const STYLES: Record<MembershipStatus, string> = {
+/** A membership's state, or 'none' while the client has no membership. */
+export type BadgeStatus = MembershipStatus | 'none';
+
+const STYLES: Record<BadgeStatus, string> = {
   active: 'bg-success/15 text-success',
   expired: 'bg-destructive/15 text-destructive',
   paused: 'bg-warning/15 text-warning',
   cancelled: 'bg-muted text-muted-foreground',
+  // Outlined and dashed: nothing there yet (not a state like paused).
+  none: 'border border-dashed border-border-strong py-[3px] text-muted-foreground',
 };
 
-export function StatusBadge({ status, className }: { status: MembershipStatus; className?: string }) {
+export function StatusBadge({ status, className }: { status: BadgeStatus; className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold',
+        'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold',
         STYLES[status],
         className,
       )}
     >
-      {STATUS_LABELS[status]}
+      {status === 'none' ? 'Sin membresía' : STATUS_LABELS[status]}
     </span>
   );
 }

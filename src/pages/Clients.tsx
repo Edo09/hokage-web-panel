@@ -101,7 +101,7 @@ export default function Clients() {
                   </span>
                 </span>
                 <span className="flex-none">
-                  <StatusBadge status={c.membership?.status ?? 'paused'} />
+                  <StatusBadge status={c.membership?.status ?? 'none'} />
                 </span>
                 <span className="hidden min-w-0 items-center gap-1.5 md:flex">
                   {coachCount > 0 && (

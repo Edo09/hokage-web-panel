@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { CreditCard, Pause, Pencil, Play, RotateCw } from 'lucide-react';
 import type { ClientWithMeta, Membership, MembershipStatus } from '@/types';
 import { renewMembership, updateMembership } from '@/services/clients';
 import { cn, expiryInfo, fmtDate, fromDateInput, money, STATUS_LABELS, toDateInput } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { EmptyState } from '@/components/shared/EmptyState';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const TONE_CLASS = {
   normal: 'text-foreground',
@@ -30,201 +33,264 @@ const TONE_CLASS = {
 
 const STATUSES: MembershipStatus[] = ['active', 'paused', 'expired', 'cancelled'];
 
-const EMPTY_MEMBERSHIP: Membership = {
-  id: '',
-  client_id: '',
-  coach_id: null,
-  plan_name: '',
-  status: 'paused',
-  price: 0,
-  currency: 'DOP',
-  started_at: new Date().toISOString(),
-  expires_at: null,
-  notes: '',
-  created_at: '',
-  updated_at: '',
-};
+// The plans the coach sells; anything else is written in by hand.
+const PLANS = ['Mensual', 'Trimestral'];
+const CUSTOM = '__custom';
+
+const toastError = (e: unknown, fallback: string) => toast.error(e instanceof Error ? e.message : fallback);
 
 export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; onChanged: () => void }) {
-  const m = client.membership ?? EMPTY_MEMBERSHIP;
-  const exp = expiryInfo(client.membership);
-
-  const [plan, setPlan] = useState(m.plan_name ?? '');
-  const [status, setStatus] = useState<MembershipStatus>(m.status);
-  const [price, setPrice] = useState(String(m.price ?? 0));
-  const [start, setStart] = useState(toDateInput(m.started_at));
-  const [expiresAt, setExpiresAt] = useState(toDateInput(m.expires_at));
-  const [notes, setNotes] = useState(m.notes ?? '');
-  const [saving, setSaving] = useState(false);
+  const m = client.membership;
+  const exp = expiryInfo(m);
+  const [editing, setEditing] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
+  const firstName = (client.display_name ?? client.email).split(' ')[0];
+
+  const renew = async () => {
+    try {
+      const updated = await renewMembership(client.id);
+      onChanged();
+      toast.success(`Membresía activa hasta ${fmtDate(updated.expires_at)}`);
+    } catch (e) {
+      toastError(e, 'No se pudo renovar la membresía');
+    }
+  };
+
+  const setStatus = async (status: MembershipStatus, done: string) => {
+    try {
+      await updateMembership(client.id, { status });
+      setPauseOpen(false);
+      onChanged();
+      toast.success(done);
+    } catch (e) {
+      toastError(e, 'No se pudo cambiar la membresía');
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[640px]">
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardTitle>Membresía</CardTitle>
+          <StatusBadge status={m?.status ?? 'none'} />
+        </CardHeader>
+        <CardContent>
+          {!m ? (
+            <EmptyState
+              icon={CreditCard}
+              title="Sin membresía"
+              description={`${firstName} todavía no tiene una.`}
+              className="py-6"
+            >
+              <div className="flex flex-wrap justify-center gap-2.5">
+                <Button onClick={() => setEditing(true)}>Crear membresía</Button>
+                <Button variant="secondary" onClick={() => void renew()}>
+                  <RotateCw /> Activar 30 días
+                </Button>
+              </div>
+            </EmptyState>
+          ) : (
+            <>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
+                <Item label="Plan" value={m.plan_name || 'Sin plan'} />
+                <Item label="Precio" value={money(m.price)} />
+                <Item label="Inicio" value={fmtDate(m.started_at)} />
+                <Item
+                  label="Vence"
+                  value={!m.expires_at ? 'Sin vencimiento' : exp.label}
+                  className={m.expires_at ? TONE_CLASS[exp.tone] : 'text-muted-foreground'}
+                />
+              </dl>
+              {m.notes && <p className="mt-4 rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">{m.notes}</p>}
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                <Button variant="secondary" className="flex-1 whitespace-nowrap" onClick={() => void renew()}>
+                  <RotateCw /> Renovar 30 días
+                </Button>
+                {m.status === 'paused' ? (
+                  <Button
+                    variant="outline"
+                    className="flex-1 whitespace-nowrap"
+                    onClick={() => void setStatus('active', 'Membresía reactivada')}
+                  >
+                    <Play /> Reactivar
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="flex-1 whitespace-nowrap"
+                    disabled={m.status !== 'active'}
+                    onClick={() => setPauseOpen(true)}
+                  >
+                    <Pause /> Pausar
+                  </Button>
+                )}
+                <Button variant="ghost" className="whitespace-nowrap" onClick={() => setEditing(true)}>
+                  <Pencil /> Editar
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{m ? 'Editar membresía' : 'Crear membresía'}</DialogTitle>
+            <DialogDescription>De {firstName}.</DialogDescription>
+          </DialogHeader>
+          <MembershipForm
+            clientId={client.id}
+            membership={m}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              onChanged();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={pauseOpen} onOpenChange={setPauseOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Pausar la membresía de {firstName}?</AlertDialogTitle>
+            <AlertDialogDescription>Sigue entrando a la app; la membresía queda en pausa.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void setStatus('paused', 'Membresía pausada')}>Pausar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function Item({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-faint">{label}</dt>
+      <dd className={cn('mt-0.5 truncate font-semibold', className)}>{value}</dd>
+    </div>
+  );
+}
+
+/** Rendered inside the dialog, so it starts from the saved values each time it opens. */
+function MembershipForm({
+  clientId,
+  membership,
+  onCancel,
+  onSaved,
+}: {
+  clientId: string;
+  membership: Membership | null;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [plan, setPlan] = useState(membership?.plan_name ?? '');
+  // Presets, or "Otro" when the saved plan is something else.
+  const [planKind, setPlanKind] = useState(
+    !membership?.plan_name ? PLANS[0] : PLANS.includes(membership.plan_name) ? membership.plan_name : CUSTOM,
+  );
+  const [status, setStatus] = useState<MembershipStatus>(membership?.status ?? 'active');
+  const [price, setPrice] = useState(String(membership?.price ?? 0));
+  const [start, setStart] = useState(toDateInput(membership?.started_at ?? new Date().toISOString()));
+  const [expiresAt, setExpiresAt] = useState(toDateInput(membership?.expires_at ?? null));
+  const [notes, setNotes] = useState(membership?.notes ?? '');
+  const [saving, setSaving] = useState(false);
 
   const save = async () => {
     setSaving(true);
     try {
-      await updateMembership(client.id, {
-        plan_name: plan,
+      await updateMembership(clientId, {
+        plan_name: planKind === CUSTOM ? plan.trim() : planKind,
         status,
         price: +price || 0,
-        started_at: fromDateInput(start) ?? m.started_at,
+        started_at: fromDateInput(start) ?? membership?.started_at ?? new Date().toISOString(),
         expires_at: fromDateInput(expiresAt),
         notes,
       });
-      onChanged();
-      toast.success('Membresía actualizada');
+      toast.success(membership ? 'Membresía actualizada' : 'Membresía creada');
+      onSaved();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo guardar la membresía');
+      toastError(e, 'No se pudo guardar la membresía');
     } finally {
       setSaving(false);
     }
   };
 
-  const renew = async () => {
-    try {
-      const updated = await renewMembership(client.id);
-      setStatus('active');
-      setExpiresAt(toDateInput(updated.expires_at));
-      onChanged();
-      toast.success(`Membresía renovada hasta ${fmtDate(updated.expires_at)}`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo renovar la membresía');
-    }
-  };
-
-  const pause = async () => {
-    try {
-      await updateMembership(client.id, { status: 'paused' });
-      setStatus('paused');
-      setPauseOpen(false);
-      onChanged();
-      toast.success('Membresía pausada');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo pausar la membresía');
-    }
-  };
-
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(340px,1.4fr)]">
-      {/* Current status */}
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle>Estado actual</CardTitle>
-          <StatusBadge status={m.status} />
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col gap-2.5 text-[13px]">
-            <div className="flex justify-between gap-2.5">
-              <span className="text-faint">Plan</span>
-              <span className="font-semibold">{m.plan_name}</span>
-            </div>
-            <div className="flex justify-between gap-2.5">
-              <span className="text-faint">Precio</span>
-              <span className="font-semibold">{money(m.price)}</span>
-            </div>
-            <div className="flex justify-between gap-2.5">
-              <span className="text-faint">Inicio</span>
-              <span className="font-semibold">{fmtDate(m.started_at)}</span>
-            </div>
-            <div className="flex justify-between gap-2.5">
-              <span className="text-faint">Vence</span>
-              <span className={cn('font-semibold', TONE_CLASS[exp.tone])}>{exp.label}</span>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            <Button variant="secondary" className="flex-1 whitespace-nowrap" onClick={() => void renew()}>
-              Renovar 30 días
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1 whitespace-nowrap"
-              disabled={m.status !== 'active'}
-              onClick={() => setPauseOpen(true)}
-            >
-              Pausar
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Edit form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Editar membresía</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mem-plan">Plan</Label>
-                <Input id="mem-plan" value={plan} onChange={(e) => setPlan(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mem-status">Estado</Label>
-                <Select value={status} onValueChange={(v) => setStatus(v as MembershipStatus)}>
-                  <SelectTrigger id="mem-status">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {STATUS_LABELS[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mem-price">Precio (DOP)</Label>
-                <Input id="mem-price" type="number" className="max-w-[150px]" value={price} onChange={(e) => setPrice(e.target.value)} />
-              </div>
-              <div className="hidden sm:block" />
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mem-start">Inicio</Label>
-                <Input id="mem-start" type="date" className="max-w-[160px]" value={start} onChange={(e) => setStart(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="mem-exp">Vencimiento</Label>
-                <Input id="mem-exp" type="date" className="max-w-[160px]" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-              </div>
-            </div>
-            <div className="mt-3 flex flex-col gap-1.5">
-              <Label htmlFor="mem-notes">Notas</Label>
-              <Textarea
-                id="mem-notes"
-                rows={3}
-                placeholder="Notas internas sobre esta membresía…"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Button type="submit" disabled={saving}>
-                {saving ? 'Guardando…' : 'Guardar cambios'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <AlertDialog open={pauseOpen} onOpenChange={setPauseOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Pausar membresía</AlertDialogTitle>
-            <AlertDialogDescription>
-              ¿Pausar la membresía de {client.display_name}? El cliente conservará su acceso a la app pero se marcará
-              como en pausa.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void pause()}>Pausar</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Plan" htmlFor="mem-plan">
+          <Select value={planKind} onValueChange={setPlanKind}>
+            <SelectTrigger id="mem-plan">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLANS.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {p}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM}>Otro…</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="Estado" htmlFor="mem-status">
+          <Select value={status} onValueChange={(v) => setStatus(v as MembershipStatus)}>
+            <SelectTrigger id="mem-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {planKind === CUSTOM && (
+          <Field label="Nombre del plan" htmlFor="mem-plan-name" className="sm:col-span-2">
+            <Input id="mem-plan-name" value={plan} onChange={(e) => setPlan(e.target.value)} autoFocus />
+          </Field>
+        )}
+        <Field label="Precio (DOP)" htmlFor="mem-price">
+          <Input id="mem-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+        </Field>
+        <div className="hidden sm:block" />
+        <Field label="Inicio" htmlFor="mem-start">
+          <Input id="mem-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        <Field label="Vencimiento" htmlFor="mem-exp" optional>
+          <Input id="mem-exp" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Notas" htmlFor="mem-notes" optional>
+        <Textarea
+          id="mem-notes"
+          rows={2}
+          placeholder="Solo las ves tú"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </Field>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancelar
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? 'Guardando…' : 'Guardar'}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

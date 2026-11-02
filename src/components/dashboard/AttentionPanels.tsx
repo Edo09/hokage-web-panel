@@ -3,15 +3,23 @@ import { CheckCircle2 } from 'lucide-react';
 import type { ClientSummary } from '@/types';
 import { avatarColor, cn, initials } from '@/lib/utils';
 import { lastDays, type AttentionItem, type AttentionTone, type ClientPulse } from '@/lib/insights';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-const TONE: Record<AttentionTone, { tile: string; action: string }> = {
-  danger: { tile: 'bg-destructive/15 text-destructive', action: 'border-border-strong text-foreground hover:bg-muted' },
-  warning: { tile: 'bg-warning/15 text-warning', action: 'border-border-strong text-foreground hover:bg-muted' },
-  info: { tile: 'bg-secondary/15 text-secondary', action: 'border-border-strong text-foreground hover:bg-muted' },
-  success: { tile: 'bg-success/15 text-success', action: 'border-border-strong text-foreground hover:bg-muted' },
+const TONE: Record<AttentionTone, string> = {
+  danger: 'bg-destructive/15 text-destructive',
+  warning: 'bg-warning/15 text-warning',
+  info: 'bg-secondary/15 text-secondary',
+  success: 'bg-success/15 text-success',
 };
+
+/** Weekday initial of a YYYY-MM-DD key (L M X J V S D). */
+const dayLetter = (key: string) => 'DLMXJVS'[new Date(`${key}T00:00:00`).getDay()];
+
+// The consistency grid's columns: name, the days (7 on phones, 14 from sm), total.
+const GRID_COLS =
+  '[grid-template-columns:96px_repeat(7,minmax(0,1fr))_24px] sm:[grid-template-columns:112px_repeat(14,minmax(0,1fr))_28px]';
 
 const nameOf = (c: ClientSummary) => c.display_name ?? c.email;
 
@@ -33,10 +41,8 @@ export function AttentionList({ items, loading }: { items: AttentionItem[] | nul
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <CheckCircle2 className="h-7 w-7 text-success" strokeWidth={1.8} />
-            <p className="text-[13px] font-semibold">Todo al día</p>
-            <p className="max-w-[320px] text-[12.5px] text-faint">
-              Nadie lleva días sin entrenar, no hay membresías por vencer ni bloques por terminar.
-            </p>
+            <p className="text-sm font-semibold">Todo al día</p>
+            <p className="text-[13px] text-muted-foreground">Nada que atender hoy.</p>
           </div>
         ) : (
           <>
@@ -44,7 +50,7 @@ export function AttentionList({ items, loading }: { items: AttentionItem[] | nul
               <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-background px-3 py-2.5">
                 <span
                   aria-hidden="true"
-                  className={cn('flex h-10 w-10 flex-none items-center justify-center rounded-full text-[13px] font-bold', TONE[it.tone].tile)}
+                  className={cn('flex h-10 w-10 flex-none items-center justify-center rounded-full text-[13px] font-bold', TONE[it.tone])}
                 >
                   {initials(nameOf(it.client))}
                 </span>
@@ -57,26 +63,18 @@ export function AttentionList({ items, loading }: { items: AttentionItem[] | nul
                   </div>
                   <div className="truncate text-[13px] text-muted-foreground">{it.detail}</div>
                 </div>
-                {it.action.external ? (
-                  <a
-                    href={it.action.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={cn('ml-[52px] flex h-9 flex-none items-center rounded-lg border px-3 text-[13px] font-semibold transition-colors sm:ml-0', TONE[it.tone].action)}
-                  >
-                    {it.action.label}
-                  </a>
-                ) : (
-                  <Link
-                    to={it.action.href}
-                    className={cn('ml-[52px] flex h-9 flex-none items-center rounded-lg border px-3 text-[13px] font-semibold transition-colors sm:ml-0', TONE[it.tone].action)}
-                  >
-                    {it.action.label}
-                  </Link>
-                )}
+                <Button variant="outline" size="sm" className="ml-[52px] h-9 flex-none sm:ml-0" asChild>
+                  {it.action.external ? (
+                    <a href={it.action.href} target="_blank" rel="noreferrer">
+                      {it.action.label}
+                    </a>
+                  ) : (
+                    <Link to={it.action.href}>{it.action.label}</Link>
+                  )}
+                </Button>
               </div>
             ))}
-            {more > 0 && <p className="px-1 text-[12px] text-faint">y {more} más…</p>}
+            {more > 0 && <p className="px-1 text-xs text-faint">y {more} más…</p>}
           </>
         )}
       </CardContent>
@@ -118,20 +116,26 @@ export function ConsistencyGrid({
         {loading || !pulse ? (
           <Skeleton className="h-[220px] rounded-xl" />
         ) : rows.length === 0 ? (
-          <p className="py-6 text-center text-[12.5px] text-faint">Aún no hay clientes.</p>
+          <p className="py-6 text-center text-[13px] text-muted-foreground">Aún no hay clientes.</p>
         ) : (
           <>
             <div role="table" aria-label="Días entrenados por cliente" className="flex flex-col gap-1">
+              {/* Weekday initials; each cell also names its date for screen readers. */}
+              <div aria-hidden="true" className={cn('grid items-center gap-1 text-xs text-faint', GRID_COLS)}>
+                <span />
+                {days.map((d, di) => (
+                  <span key={d} className={cn('text-center', di < days.length - 7 && 'hidden sm:block', d === today && 'font-semibold text-foreground')}>
+                    {dayLetter(d)}
+                  </span>
+                ))}
+                <span />
+              </div>
               {rows.map(({ c, active, count }) => (
-                <div
-                  role="row"
-                  key={c.id}
-                  className="grid items-center gap-1 [grid-template-columns:96px_repeat(7,minmax(0,1fr))_24px] sm:[grid-template-columns:112px_repeat(14,minmax(0,1fr))_28px]"
-                >
+                <div role="row" key={c.id} className={cn('grid items-center gap-1', GRID_COLS)}>
                   <Link
                     role="rowheader"
                     to={`/clients/${c.id}`}
-                    className="flex min-w-0 items-center gap-1.5 truncate text-[12px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span aria-hidden="true" className="h-2 w-2 flex-none rounded-full" style={{ background: avatarColor(c.id) }} />
                     <span className="truncate">{nameOf(c)}</span>
@@ -150,13 +154,13 @@ export function ConsistencyGrid({
                       )}
                     />
                   ))}
-                  <span role="cell" className="text-right text-[11.5px] font-bold tabular-nums">
+                  <span role="cell" className="text-right text-xs font-semibold tabular-nums">
                     {count}
                   </span>
                 </div>
               ))}
             </div>
-            <div className="mt-auto flex items-center gap-4 pt-2 text-[11.5px] text-muted-foreground">
+            <div className="mt-auto flex items-center gap-4 pt-2 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded-[3px] bg-success" /> Entrenó
               </span>

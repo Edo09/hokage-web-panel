@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, AlertCircle, Dumbbell, Medal, Plus, Users } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, Dumbbell, Medal, Plus, Users } from 'lucide-react';
 import { getClientTrend, listClientSummaries } from '@/services/clients';
 import { getRecentActivity } from '@/services/tracking';
 import { getRosterActivity } from '@/services/insights';
@@ -21,7 +21,10 @@ import { AddClientDialog } from '@/components/shared/AddClientDialog';
 interface FeedItem {
   clientId: string;
   clientName: string;
-  text: string;
+  /** What they did, then what it was done to. */
+  verb: string;
+  subject: string;
+  kind: 'done' | 'trained';
   time: string;
   date: number;
 }
@@ -33,7 +36,6 @@ export default function Dashboard() {
   const rosterQuery = useQuery({ queryKey: qk.rosterActivity, queryFn: getRosterActivity });
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
-  const navigate = useNavigate();
 
   const clients = clientsQuery.data;
   const trend = trendQuery.data ?? [];
@@ -81,7 +83,7 @@ export default function Dashboard() {
     const weekBars: WeekBar[] = weekStarts.map((start, i) => {
       const end = i === 7 ? '9999' : weekStarts[i + 1];
       return {
-        label: i === 7 ? 'Esta' : `-${7 - i} sem`,
+        label: i === 7 ? 'Esta' : `-${7 - i}`,
         value: clientDays.filter((d) => d >= start && d < end).length,
         current: i === 7,
       };
@@ -101,7 +103,9 @@ export default function Dashboard() {
       return c.logs.map((l) => ({
         clientId: c.id,
         clientName,
-        text: `${clientName} completó "${l.routine_name}"`,
+        verb: 'completó',
+        subject: l.routine_name,
+        kind: 'done' as const,
         time: relTime(l.date),
         date: new Date(l.date).getTime(),
       }));
@@ -109,10 +113,9 @@ export default function Dashboard() {
     const program: FeedItem[] = (activity ?? []).map((a) => ({
       clientId: a.clientId,
       clientName: a.clientName,
-      text:
-        a.kind === 'completion'
-          ? `${a.clientName} marcó "${a.exerciseName}" como hecho`
-          : `${a.clientName} registró series de "${a.exerciseName}"`,
+      verb: a.kind === 'completion' ? 'marcó como hecho' : 'registró series de',
+      subject: a.exerciseName,
+      kind: a.kind === 'completion' ? ('done' as const) : ('trained' as const),
       time: relTime(a.at),
       date: new Date(a.at).getTime(),
     }));
@@ -144,11 +147,25 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="flex animate-fade-up flex-col gap-5">
-      {/* KPI tiles */}
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))' }}>
+    <div className="flex animate-fade-up flex-col gap-4 sm:gap-5">
+      {/* The two things a coach starts from, first on every screen size. */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="outline" asChild>
+          <Link to="/programs">
+            <Dumbbell strokeWidth={1.8} />
+            Crear programa
+          </Link>
+        </Button>
+        <Button onClick={() => setAddOpen(true)}>
+          <Plus strokeWidth={2.5} />
+          Añadir cliente
+        </Button>
+      </div>
+
+      {/* KPI tiles: two across on a phone, so the day's list stays near the top. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {!stats || !clients ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[118px] rounded-2xl" />)
+          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[104px] rounded-2xl sm:h-[116px]" />)
         ) : (
           <>
             <StatTile
@@ -187,6 +204,7 @@ export default function Dashboard() {
               subTone={stats.expiring.length ? 'warning' : 'muted'}
               icon={AlertCircle}
               tone="warning"
+              to="/memberships?filter=expiring"
             />
           </>
         )}
@@ -207,7 +225,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             {trend.length ? <TrendAreaChart data={trend} /> : <Skeleton className="h-[150px] rounded-xl" />}
-            <div className="mt-2 flex justify-between text-[11.5px] text-faint">
+            <div className="mt-2 flex justify-between text-xs text-faint">
               {monthTicks.map((mo, i) => (
                 <span key={i}>{mo}</span>
               ))}
@@ -225,90 +243,59 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Feed + quick actions */}
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Actividad reciente</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {!stats || activityQuery.isPending ? (
-              <div className="flex flex-col gap-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <Skeleton className="h-[34px] w-[34px] rounded-full" />
-                    <Skeleton className="h-3 flex-1 rounded-md" />
-                  </div>
-                ))}
-              </div>
-            ) : feed.length === 0 ? (
-              <p className="px-0.5 py-4 text-[12.5px] text-faint">Sin actividad reciente.</p>
-            ) : (
-              <div className="flex flex-col">
-                {feed.map((a, i) => (
-                  <div key={i} className="flex items-center gap-3 border-b border-border px-0.5 py-[11px]">
-                    <Avatar name={a.clientName} color={avatarColor(a.clientId)} size={34} />
-                    <span className="min-w-0 flex-1 truncate text-[13px]">{a.text}</span>
-                    <span className="flex-none text-xs text-faint">{a.time}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="flex flex-col gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Acciones rápidas</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
-              <Button onClick={() => setAddOpen(true)} className="justify-start">
-                <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
-                Añadir cliente
-              </Button>
-              <Button variant="outline" className="justify-start" asChild>
-                <Link to="/programs">
-                  <Dumbbell className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  Crear programa
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Por vencer</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!stats ? (
-                <Skeleton className="h-24 rounded-xl" />
-              ) : stats.expiring.length === 0 ? (
-                <p className="text-[12.5px] text-faint">Nada por vencer esta semana.</p>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {stats.expiring.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => navigate(`/clients/${c.id}?tab=membership`)}
-                      className="flex w-full items-center gap-[11px] rounded-xl border border-border px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Avatar name={c.display_name ?? c.email} color={avatarColor(c.id)} size={32} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold">{c.display_name ?? c.email}</span>
-                        <span className="block text-[11.5px] text-faint">{c.membership!.plan_name}</span>
-                      </span>
-                      <span className="flex-none rounded-full bg-warning/15 px-2 py-1 text-[11px] font-bold text-warning">
-                        {daysDiff(c.membership!.expires_at!)} d
-                      </span>
-                    </button>
-                  ))}
+      {/* Recent activity */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Actividad reciente</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!stats || activityQuery.isPending ? (
+            <div className="flex flex-col gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton className="h-[34px] w-[34px] rounded-full" />
+                  <Skeleton className="h-3 flex-1 rounded-md" />
                 </div>
+              ))}
+            </div>
+          ) : feed.length === 0 ? (
+            <EmptyState
+              icon={Activity}
+              title="Sin actividad todavía"
+              description="Aquí verás lo que hacen tus clientes."
+              className="py-6"
+            >
+              {clients?.length === 0 && (
+                <Button variant="outline" onClick={() => setAddOpen(true)}>
+                  <Plus strokeWidth={2.5} /> Añadir cliente
+                </Button>
               )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </EmptyState>
+          ) : (
+            <div className="flex flex-col">
+              {feed.map((a, i) => (
+                <div key={i} className="flex items-center gap-3 border-b border-border px-0.5 py-[11px] last:border-b-0">
+                  <Avatar name={a.clientName} color={avatarColor(a.clientId)} size={34} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{a.clientName}</span>
+                    <span className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                      {a.kind === 'done' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 flex-none text-success" strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <Dumbbell className="h-3.5 w-3.5 flex-none text-secondary" strokeWidth={2} aria-hidden="true" />
+                      )}
+                      <span className="truncate">
+                        {a.verb} «{a.subject}»
+                      </span>
+                    </span>
+                  </span>
+                  <span className="flex-none text-xs text-faint">{a.time}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <AddClientDialog open={addOpen} onOpenChange={setAddOpen} onCreated={onCreated} />
     </div>

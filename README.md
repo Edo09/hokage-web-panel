@@ -68,7 +68,7 @@ They use the same `ALLOWED_ORIGINS` secret as the account functions. Details: `d
 
 ## Visual style
 
-One look, shared with the mobile app's "Dojo Poster" style but calmer: Archivo for UI text (sentence case), Anton only for page titles and key numbers, Hokage red only for the primary action and "you are here". Two faint red touches from the app frame every page and lean the same way: a skewed ghost behind the top bar (top right) and a screentone dot band (bottom left). Weight-plate colours carry nutrition meaning (protein blue, carbs yellow, fat green; training orange, rest violet). Tokens live in `src/index.css`; shared pieces in `src/components/ui` (incl. `info-tip`, `segmented`, `field`) and `src/components/shared` (`FocusEditor`, `PlanCard`, `AssignDialog`). Builders open full-screen in focus mode (`src/hooks/useFocusMode.tsx`). Phones get a bottom tab bar and bottom-sheet dialogs.
+One look, shared with the mobile app's "Dojo Poster" style but calmer: Archivo for UI text (sentence case), Anton only for page titles and key numbers, Hokage red only for the primary action and "you are here". Two faint red touches from the app frame every page and lean the same way: a skewed ghost behind the top bar (top right) and a screentone dot band (bottom left). Weight-plate colours carry nutrition meaning (protein blue, carbs yellow, fat green; training orange, rest violet). Tokens live in `src/index.css`; shared pieces in `src/components/ui` (incl. `info-tip`, `segmented`, `field`, `filter-chips`) and `src/components/shared` (`FocusEditor`, `PlanCard`, `AssignDialog`). Builders open full-screen in focus mode (`src/hooks/useFocusMode.tsx`). Phones get a bottom tab bar and bottom-sheet dialogs.
 
 ## Data layer
 

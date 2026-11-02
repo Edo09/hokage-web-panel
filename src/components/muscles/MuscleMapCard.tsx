@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Dumbbell } from 'lucide-react';
 import type { ClientWithMeta } from '@/types';
 import { qk } from '@/lib/queryClient';
 import { cn } from '@/lib/utils';
 import { listProgramsForClient } from '@/services/programs';
 import { getClientCompletions, getClientSetLogs } from '@/services/tracking';
 import { Card } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
+import { Segmented } from '@/components/ui/segmented';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/shared/EmptyState';
 import { BodyFigure } from '@/components/muscles/BodyFigure';
 import {
   assignedSets,
@@ -144,8 +149,9 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
 
   if (programs.isPending || (!program && (logs.isPending || completions.isPending))) {
     return (
-      <Card className="p-5">
-        <div className="text-[13px] text-faint">Cargando músculos…</div>
+      <Card className="p-5" aria-busy="true">
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="mt-4 h-[260px] rounded-xl" />
       </Card>
     );
   }
@@ -154,10 +160,12 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
     return (
       <Card className="p-5">
         <h2 className="text-base font-semibold">Músculos</h2>
-        <p className="mt-1 text-[12.5px] text-faint">
-          {firstName} no tiene un programa activo ni entrenos registrados. Asígnale uno para ver qué músculos le toca
-          trabajar y cuáles ha trabajado.
-        </p>
+        <EmptyState
+          icon={Dumbbell}
+          title="Nada que mostrar todavía"
+          description={`${firstName} no tiene programa activo ni entrenos. Asígnale un programa para ver sus músculos.`}
+          className="py-8"
+        />
       </Card>
     );
   }
@@ -226,8 +234,15 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold">Músculos</h2>
-          <p className="mt-0.5 text-[12.5px] text-faint">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-base font-semibold">Músculos</h2>
+            <InfoTip label="Cómo se cuentan las series">
+              {mode === 'week'
+                ? 'Cada serie registrada cuenta una. Un ejercicio marcado como hecho sin series registradas cuenta las que tenía asignadas.'
+                : 'Suma sus programas y rutinas. Cada serie registrada cuenta una; un ejercicio marcado como hecho sin series registradas cuenta las que tenía asignadas. En ámbar: menos de un cuarto de las series del grupo más trabajado.'}
+            </InfoTip>
+          </div>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             {mode === 'week' && program ? (
               <>
                 Semana {week} de {program.duration_weeks} de {program.name}.{' '}
@@ -237,15 +252,16 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
               </>
             ) : (
               <>
-                Series por grupo en los últimos {days} días, con todo lo que ha entrenado.
-                {!program && ` ${firstName} no tiene un programa activo.`}
+                Series por grupo, últimos {days} días.
+                {!program && ' Sin programa activo.'}
               </>
             )}
           </p>
         </div>
         {program && now && (
           <Segmented
-            label="Vista del mapa"
+            size="sm"
+            aria-label="Vista del mapa"
             options={[
               { value: 'week', label: 'Semana' },
               { value: 'volume', label: 'Volumen' },
@@ -270,12 +286,12 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
                   aria-pressed={active}
                   title={meta?.label ?? undefined}
                   className={cn(
-                    'flex min-w-[46px] flex-none flex-col items-center border px-2 py-1 text-[12px] font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex min-w-[56px] flex-none flex-col items-center rounded-md border px-2 py-1 text-xs font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active ? 'border-foreground bg-foreground text-background' : 'border-border hover:border-border-strong',
                   )}
                 >
                   S{n}
-                  <span className={cn('text-[9.5px] font-semibold', active ? 'text-background/75' : 'text-faint')}>
+                  <span className={cn('text-xs font-medium', active ? 'text-background/75' : 'text-faint')}>
                     {n === now.week && !now.notStarted && !now.finished ? 'Actual' : meta?.is_deload ? 'Descarga' : ' '}
                   </span>
                 </button>
@@ -284,13 +300,14 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
           </div>
         ) : (
           <Segmented
-            label="Periodo"
+            size="sm"
+            aria-label="Periodo"
             options={[
-              { value: 14, label: '14 días' },
-              { value: 30, label: '30 días' },
+              { value: '14', label: '14 días' },
+              { value: '30', label: '30 días' },
             ]}
-            value={days}
-            onChange={setDays}
+            value={String(days) as '14' | '30'}
+            onChange={(v) => setDays(v === '30' ? 30 : 14)}
             className="w-fit"
           />
         )}
@@ -311,7 +328,7 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
                 onPick={pick}
                 className="max-w-[170px]"
               />
-              <span className="text-[11.5px] text-faint">{side === 'front' ? 'Frente' : 'Espalda'}</span>
+              <span className="text-xs text-faint">{side === 'front' ? 'Frente' : 'Espalda'}</span>
             </div>
           ))}
         </div>
@@ -329,23 +346,23 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
                 )}
               </p>
               {/* What's under the pointer, else what's picked */}
-              <p className="min-h-[1.25rem] text-[12.5px] text-muted-foreground" aria-live="polite">
+              <p className="min-h-[1.25rem] text-[13px] text-muted-foreground" aria-live="polite">
                 {focus != null
                   ? describeWeek(focus)
-                  : 'Pasa el cursor por un músculo para ver sus series, o haz clic para resaltarlo.'}
+                  : 'Toca un músculo para ver sus series.'}
               </p>
             </div>
 
             {weekRows.length === 0 ? (
-              <p className="text-[12.5px] text-faint">Esta semana no tiene ejercicios asignados.</p>
+              <p className="text-[13px] text-muted-foreground">Esta semana no tiene ejercicios asignados.</p>
             ) : (
               <table className="w-full text-[12.5px]">
                 <thead>
-                  <tr className="text-left text-[11px] text-faint">
-                    <th className="pb-1.5 font-semibold">Grupo</th>
-                    <th className="pb-1.5 text-right font-semibold">Asignado</th>
-                    <th className="pb-1.5 text-right font-semibold">Hecho</th>
-                    <th className="pb-1.5 pl-4 font-semibold">Estado</th>
+                  <tr className="text-left text-xs text-faint">
+                    <th className="pb-1.5 font-medium">Grupo</th>
+                    <th className="pb-1.5 text-right font-medium">Asignado</th>
+                    <th className="pb-1.5 text-right font-medium">Hecho</th>
+                    <th className="hidden pb-1.5 pl-4 font-medium sm:table-cell">Estado</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -354,13 +371,14 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
                       key={g}
                       group={g}
                       swatch={MAP[color(g)].color}
+                      sub={progressText(a(g), d(g), weekStatus)}
                       selected={selected}
                       onHover={setHovered}
                       onPick={pick}
                     >
                       <td className="py-2 text-right tabular-nums">{a(g)}</td>
                       <td className="py-2 text-right font-semibold tabular-nums">{weekStatus === 'future' ? '—' : d(g)}</td>
-                      <td className="py-2 pl-4 text-[12px] text-muted-foreground">
+                      <td className="hidden py-2 pl-4 text-xs text-muted-foreground sm:table-cell">
                         {progressText(a(g), d(g), weekStatus)}
                       </td>
                     </GroupRow>
@@ -370,18 +388,14 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
             )}
 
             {/* Legend: what each colour means */}
-            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-muted-foreground">
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
               {(Object.keys(MAP) as MapColor[]).map((c) => (
                 <li key={c} className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 flex-none" style={{ background: MAP[c].color }} aria-hidden="true" />
+                  <span className="h-3 w-3 flex-none rounded-sm" style={{ background: MAP[c].color }} aria-hidden="true" />
                   {MAP[c].label}
                 </li>
               ))}
             </ul>
-            <p className="text-[11.5px] text-faint">
-              Hecho cuenta cada serie registrada; un ejercicio marcado como hecho sin series registradas cuenta sus
-              series asignadas.
-            </p>
           </div>
         ) : (
           <div className="flex min-w-0 flex-col gap-3">
@@ -389,24 +403,24 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
               <p className="text-[15px] font-bold tabular-nums">
                 {series(totalV)} en {days} días
               </p>
-              <p className="min-h-[1.25rem] text-[12.5px] text-muted-foreground" aria-live="polite">
+              <p className="min-h-[1.25rem] text-[13px] text-muted-foreground" aria-live="polite">
                 {focus != null
                   ? describeVolume(focus)
-                  : 'Pasa el cursor por un músculo para ver sus series, o haz clic para resaltarlo.'}
+                  : 'Toca un músculo para ver sus series.'}
               </p>
             </div>
 
             {totalV === 0 ? (
-              <p className="text-[12.5px] text-faint">
+              <p className="text-[13px] text-muted-foreground">
                 {firstName} no ha entrenado en los últimos {days} días.
               </p>
             ) : (
               <table className="w-full text-[12.5px]">
                 <thead>
-                  <tr className="text-left text-[11px] text-faint">
-                    <th className="pb-1.5 font-semibold">Grupo</th>
-                    <th className="pb-1.5 text-right font-semibold">Series</th>
-                    <th className="w-1/2 pb-1.5 pl-4 font-semibold">
+                  <tr className="text-left text-xs text-faint">
+                    <th className="pb-1.5 font-medium">Grupo</th>
+                    <th className="pb-1.5 text-right font-medium">Series</th>
+                    <th className="w-1/2 pb-1.5 pl-4 font-medium">
                       <span className="sr-only">Frente al grupo con más series</span>
                     </th>
                   </tr>
@@ -425,10 +439,10 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
                       >
                         <td className="py-2 text-right font-semibold tabular-nums">{sets}</td>
                         <td className="py-2 pl-4">
-                          <div className="h-2 w-full bg-muted" aria-hidden="true">
+                          <div className="h-2 w-full rounded-sm bg-muted" aria-hidden="true">
                             {sets > 0 && (
                               <div
-                                className="h-full"
+                                className="h-full rounded-sm"
                                 style={{
                                   width: `${Math.max(3, (sets / maxV) * 100)}%`,
                                   background: isWeakGroup(g, sets, maxV) ? WEAK : 'hsl(var(--primary))',
@@ -445,25 +459,21 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
             )}
 
             {/* Legend: the heat steps, and amber when a group is flagged */}
-            <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-muted-foreground">
+            <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
               <li className="flex items-center gap-1.5">
                 Menos
                 {HEAT.map((c) => (
-                  <span key={c} className="h-3 w-3 flex-none" style={{ background: c }} aria-hidden="true" />
+                  <span key={c} className="h-3 w-3 flex-none rounded-sm" style={{ background: c }} aria-hidden="true" />
                 ))}
                 Más
               </li>
               {anyWeak && (
                 <li className="flex items-center gap-1.5">
-                  <span className="h-3 w-3 flex-none" style={{ background: WEAK }} aria-hidden="true" />
-                  Poco trabajado (menos de un cuarto del grupo con más series)
+                  <span className="h-3 w-3 flex-none rounded-sm" style={{ background: WEAK }} aria-hidden="true" />
+                  Poco trabajado
                 </li>
               )}
             </ul>
-            <p className="text-[11.5px] text-faint">
-              Suma sus programas y rutinas: cada serie registrada cuenta una; un ejercicio marcado como hecho sin series
-              registradas cuenta sus series asignadas.
-            </p>
           </div>
         )}
       </div>
@@ -476,6 +486,7 @@ export default function MuscleMapCard({ client }: { client: ClientWithMeta }) {
 function GroupRow({
   group,
   swatch,
+  sub,
   selected,
   onHover,
   onPick,
@@ -483,6 +494,8 @@ function GroupRow({
 }: {
   group: MuscleGroup;
   swatch: string;
+  /** A second line under the name, for phones (where a column won't fit). */
+  sub?: string;
   selected: MuscleGroup | null;
   onHover: (g: MuscleGroup | null) => void;
   onPick: (g: MuscleGroup) => void;
@@ -505,46 +518,14 @@ function GroupRow({
             active ? 'font-bold' : 'font-medium',
           )}
         >
-          <span className="h-3 w-3 flex-none" style={{ background: swatch }} aria-hidden="true" />
-          {GROUP_LABEL[group]}
+          <span className="h-3 w-3 flex-none rounded-sm" style={{ background: swatch }} aria-hidden="true" />
+          <span>
+            {GROUP_LABEL[group]}
+            {sub && <span className="block text-xs font-normal text-muted-foreground sm:hidden">{sub}</span>}
+          </span>
         </button>
       </td>
       {children}
     </tr>
-  );
-}
-
-/** Two or three mutually exclusive options, styled like Settings' pickers. */
-function Segmented<T extends string | number>({
-  label,
-  options,
-  value,
-  onChange,
-  className,
-}: {
-  label: string;
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-  className?: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className={cn('flex gap-1 rounded-xl border border-border bg-muted p-1', className)}>
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            'rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            value === o.value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }

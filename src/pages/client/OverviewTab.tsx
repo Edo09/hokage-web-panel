@@ -1,33 +1,24 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Dumbbell } from 'lucide-react';
+import { ArrowRight, Dumbbell } from 'lucide-react';
 import type { ClientWithMeta } from '@/types';
-import { cn, expiryInfo, money } from '@/lib/utils';
+import { cn, expiryInfo } from '@/lib/utils';
 import { updateClient } from '@/services/clients';
-import { useWeightUnit } from '@/hooks/useWeightUnit';
-import { formatWeight } from '@/lib/weightUnit';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { MuscleMap } from '@/components/muscles/MuscleMap';
 import { ClientPulse, CoachNotes } from './ClientPulse';
 
 const TONE_CLASS = {
-  normal: 'text-foreground',
+  normal: 'text-muted-foreground',
   warning: 'text-warning',
   danger: 'text-destructive',
   muted: 'text-faint',
 } as const;
-
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-xl bg-muted px-3.5 py-3">
-      <div className="text-[11.5px] font-semibold text-faint">{label}</div>
-      <div className="display mt-1 text-[22px]">{value}</div>
-    </div>
-  );
-}
 
 /* available_days is stored 3-letter Monday-first ("Mon".."Sun") — must match the
    mobile app (app/(tabs)/profile.tsx DAY_VALUES) so the client sees the same set. */
@@ -91,45 +82,44 @@ function TrainingPlanCard({ client, onChanged }: { client: ClientWithMeta; onCha
         <CardTitle className="flex items-center gap-2">
           <Dumbbell className="h-4 w-4 text-muted-foreground" strokeWidth={2.25} />
           Plan de entrenamiento
+          <InfoTip label="Qué es el plan de entrenamiento">
+            Es lo que el cliente ve en su perfil. Define su meta semanal de sesiones y los días en que entrena.
+          </InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <p className="text-[12.5px] text-muted-foreground">
-          Lo que el cliente ve en su perfil. Define su meta semanal de sesiones y los días de entreno.
-        </p>
         <div className="flex flex-wrap gap-4">
-          <div className="flex w-28 flex-col gap-1.5">
-            <Label htmlFor="tp-dpw">Días por semana</Label>
+          <Field label="Días por semana" htmlFor="tp-dpw" className="w-32">
             <Input
               id="tp-dpw"
               type="number"
+              inputMode="numeric"
               min={1}
               max={7}
               value={dpw}
               onChange={(e) => setDpw(e.target.value)}
             />
-          </div>
-          <div className="flex w-36 flex-col gap-1.5">
-            <Label htmlFor="tp-dur">Duración por sesión</Label>
+          </Field>
+          <Field label="Duración por sesión" htmlFor="tp-dur" className="w-40">
             <div className="relative">
               <Input
                 id="tp-dur"
                 type="number"
+                inputMode="numeric"
                 min={5}
                 max={240}
                 className="pr-12"
                 value={dur}
                 onChange={(e) => setDur(e.target.value)}
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-faint">
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-faint">
                 min
               </span>
             </div>
-          </div>
+          </Field>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label>Días disponibles</Label>
-          <div className="flex flex-wrap gap-2">
+        <Field label="Días disponibles">
+          <div role="group" aria-label="Días disponibles" className="flex flex-wrap gap-2">
             {WEEK_DAYS.map((d) => {
               const on = days.includes(d.value);
               return (
@@ -142,7 +132,7 @@ function TrainingPlanCard({ client, onChanged }: { client: ClientWithMeta; onCha
                     'h-9 min-w-[52px] rounded-lg border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     on
                       ? 'border-foreground bg-foreground text-background'
-                      : 'border-border bg-card text-muted-foreground hover:border-primary/50',
+                      : 'border-border bg-card text-muted-foreground hover:border-border-strong hover:text-foreground',
                   )}
                 >
                   {d.label}
@@ -150,19 +140,52 @@ function TrainingPlanCard({ client, onChanged }: { client: ClientWithMeta; onCha
               );
             })}
           </div>
-        </div>
+        </Field>
         <div className="flex items-center gap-3">
           <Button size="sm" disabled={!dirty || saving} onClick={() => void save()}>
             {saving ? 'Guardando…' : 'Guardar plan'}
           </Button>
           {days.length > 0 && (
-            <span className="text-[12px] text-faint">
+            <span className="text-xs text-faint">
               {days.length} {days.length === 1 ? 'día' : 'días'} seleccionados
             </span>
           )}
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** A row that jumps to the tab where that thing is managed. */
+function GlanceRow({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  const body = (
+    <>
+      <span className="text-[13px] text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+        {children}
+        {onClick && <ArrowRight className="h-4 w-4 flex-none text-faint" strokeWidth={2} aria-hidden="true" />}
+      </span>
+    </>
+  );
+  const cls = 'flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 text-left';
+  return onClick ? (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(cls, 'transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
   );
 }
 
@@ -175,90 +198,44 @@ export function OverviewTab({
   onGoTab: (tab: string) => void;
   onChanged: () => void;
 }) {
-  const { unit } = useWeightUnit();
-  // BMI is always computed from the stored kg value — only the DISPLAYED
-  // weight below converts to the coach's preferred unit.
+  // BMI is always computed from the stored kg value.
   const bmi =
     client.height_cm && client.weight_kg
       ? (client.weight_kg / Math.pow(client.height_cm / 100, 2)).toFixed(1)
       : '—';
-  const exp = expiryInfo(client.membership);
-  const per = client.membership?.plan_name?.includes('Trimestral') ? ' / trim' : ' / mes';
+  const m = client.membership;
+  const exp = expiryInfo(m);
 
   return (
     <div className="flex flex-col gap-4">
-      <MuscleMap client={client} />
       {/* One grid, every row full; cards in a row share its height.
           xl: block (2) + adherence / last session (2) + weight /
-              métricas + calorías + membresía / plan (2) + notes.
+              de un vistazo + plan (2) / notes.
           md: two columns, the wide cards take a row each. */}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <ClientPulse client={client} onGoTab={onGoTab} />
+
         <Card>
           <CardHeader>
-            <CardTitle>Métricas</CardTitle>
+            <CardTitle>De un vistazo</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-3">
-            <Metric label="Peso actual" value={formatWeight(client.weight_kg, unit)} />
-            <Metric label="IMC" value={bmi} />
-            <Metric label="Días/semana" value={client.days_per_week ?? '—'} />
-            <Metric
-              label="Duración sesión"
-              value={client.session_duration ? `${client.session_duration} min` : '—'}
-            />
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>Meta de calorías</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-1 flex-col">
-            <div className="flex items-baseline gap-1.5">
-              <span className="display text-[34px]">
-                {(client.calorie_goal ?? 0).toLocaleString('en-US')}
-              </span>
-              <span className="text-[13px] text-faint">kcal / día</span>
-            </div>
-            <p className="mt-2 text-[12.5px] text-muted-foreground">
-              Visible para el cliente en la app móvil. Edítala en la pestaña Nutrición.
-            </p>
-            <div className="flex-1" />
-            <Button variant="outline" size="sm" className="mt-3.5 w-fit" onClick={() => onGoTab('nutrition')}>
-              Editar meta
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle>Membresía</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-1 flex-col">
-            <div className="flex flex-col gap-2 text-[13px]">
-              <div className="flex justify-between gap-2.5">
-                <span className="text-faint">Plan</span>
-                <span className="font-semibold">{client.membership?.plan_name ?? 'Sin plan'}</span>
-              </div>
-              <div className="flex justify-between gap-2.5">
-                <span className="text-faint">Precio</span>
-                <span className="font-semibold">{money(client.membership?.price ?? null) + per}</span>
-              </div>
-              <div className="flex justify-between gap-2.5">
-                <span className="text-faint">Vence</span>
-                <span className={cn('font-semibold', TONE_CLASS[exp.tone])}>{exp.label}</span>
-              </div>
-            </div>
-            <div className="flex-1" />
-            <Button variant="outline" size="sm" className="mt-3.5 w-fit" onClick={() => onGoTab('membership')}>
-              Gestionar
-            </Button>
+          <CardContent className="flex flex-col gap-0.5">
+            <GlanceRow label="IMC">{bmi}</GlanceRow>
+            <GlanceRow label="Meta de calorías" onClick={() => onGoTab('nutrition')}>
+              {client.calorie_goal ? `${client.calorie_goal.toLocaleString('en-US')} kcal` : 'Sin meta'}
+            </GlanceRow>
+            <GlanceRow label="Membresía" onClick={() => onGoTab('membership')}>
+              <StatusBadge status={m?.status ?? 'none'} />
+              {m?.expires_at && <span className={cn('truncate text-xs font-medium', TONE_CLASS[exp.tone])}>{exp.label}</span>}
+            </GlanceRow>
           </CardContent>
         </Card>
 
         <TrainingPlanCard client={client} onChanged={onChanged} />
-        <CoachNotes clientId={client.id} className="md:col-span-2 xl:col-span-1" />
+        <CoachNotes clientId={client.id} className="md:col-span-2 xl:col-span-3" />
       </div>
+
+      <MuscleMap client={client} />
     </div>
   );
 }

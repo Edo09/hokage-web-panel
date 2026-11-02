@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Dumbbell, Scale, type LucideIcon } from 'lucide-react';
 import { getClientNote, saveClientNote } from '@/services/clients';
 import { errorMessage } from '@/lib/dbError';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import { useWeightUnit } from '@/hooks/useWeightUnit';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TrendAreaChart } from '@/components/shared/charts';
+import { GoLink } from '@/components/shared/GoLink';
 
 /*
  * The client at a glance, on Resumen: where they are in their block, what
@@ -104,11 +106,13 @@ function BlockTimeline({
       <Card className={className}>
         <CardHeader className="flex-row items-baseline justify-between space-y-0">
           <CardTitle>Sin bloque activo</CardTitle>
-          <button type="button" onClick={() => onGoTab('programs')} className="text-[13px] font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+          <GoLink onClick={() => onGoTab('programs')} className="-mr-2 gap-1 px-2 text-[13px]">
             Asignar programa
-          </button>
+          </GoLink>
         </CardHeader>
-        <CardContent className="text-[12.5px] text-faint">Asigna un programa para seguir su progreso semana a semana.</CardContent>
+        <CardContent>
+          <Empty icon={Dumbbell}>Sin programa, no hay semanas que seguir.</Empty>
+        </CardContent>
       </Card>
     );
   }
@@ -131,7 +135,7 @@ function BlockTimeline({
       <CardHeader className="flex-row items-baseline justify-between gap-3 space-y-0">
         <div className="min-w-0">
           <CardTitle className="truncate">{program.name}</CardTitle>
-          <p className="mt-1 text-[12px] text-faint">
+          <p className="mt-1 text-xs text-faint">
             {current < 1
               ? `Empieza el ${fmtShort(program.start_date)}`
               : current > program.duration_weeks
@@ -139,9 +143,9 @@ function BlockTimeline({
                 : `Semana ${current} de ${program.duration_weeks} · empezó el ${fmtShort(program.start_date)}`}
           </p>
         </div>
-        <button type="button" onClick={() => onGoTab('programs')} className="flex-none text-[13px] font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+        <GoLink onClick={() => onGoTab('programs')} className="-mr-2 flex-none gap-1 px-2 text-[13px]">
           Ver o editar
-        </button>
+        </GoLink>
       </CardHeader>
       <CardContent>
         <ol className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
@@ -158,8 +162,8 @@ function BlockTimeline({
                   w.deload && !now && 'border-dashed',
                 )}
               >
-                <span className="display truncate text-[15px]">Sem {w.n}</span>
-                <span className={cn('truncate text-xs font-bold tabular-nums', past ? (good ? 'text-success' : 'text-warning') : now ? 'text-foreground' : 'text-faint')}>
+                <span className="truncate text-[13px] font-semibold">Sem {w.n}</span>
+                <span className={cn('truncate text-xs font-semibold tabular-nums', past ? (good ? 'text-success' : 'text-warning') : now ? 'text-foreground' : 'text-faint')}>
                   {past || now ? `${w.done}/${perWeek} días` : w.deload ? 'Descarga' : (w.label ?? '—')}
                 </span>
               </li>
@@ -174,6 +178,16 @@ function BlockTimeline({
 /* ------------------------------------------------------------ last session */
 
 const exName = (l: SetLogWithContext) => l.program_exercise?.exercise?.name ?? l.program_exercise?.custom_name ?? l.exercise_name ?? 'Ejercicio';
+
+/** A quiet "nothing here yet" line with an icon, for a card with no data. */
+function Empty({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      <Icon className="h-4 w-4 flex-none text-faint" strokeWidth={1.8} aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
 
 function LastSession({
   logs,
@@ -195,7 +209,9 @@ function LastSession({
         <CardHeader>
           <CardTitle>Última sesión</CardTitle>
         </CardHeader>
-        <CardContent className="text-[12.5px] text-faint">Aún no ha registrado series en la app.</CardContent>
+        <CardContent>
+          <Empty icon={Dumbbell}>Aún no ha registrado series en la app.</Empty>
+        </CardContent>
       </Card>
     );
   }
@@ -222,47 +238,66 @@ function LastSession({
 
   const w = (kg: number | null) => (kg == null ? '—' : String(Math.round(kgToDisplay(kg, unit) * 10) / 10));
 
+  const rows = [...groups.entries()].map(([name, sets]) => {
+    const pe = sets[0].program_exercise;
+    const reps = pe ? (pe.rep_min != null && pe.rep_max != null && pe.rep_min !== pe.rep_max ? `${pe.rep_min}–${pe.rep_max}` : String(pe.rep_max ?? pe.rep_min ?? '—')) : '—';
+    const top = Math.max(...sets.map((s) => s.weight_kg ?? 0));
+    const prev = previousBest(name, sets[0].week_number);
+    const delta = prev != null && top > 0 ? kgToDisplay(top - prev, unit) : null;
+    return {
+      name,
+      plan: pe ? `${pe.sets} × ${reps}${pe.is_unilateral ? ' / lado' : ''}` : '—',
+      done: `${w(sets[0].weight_kg)} × ${sets.map((s) => s.reps ?? '—').join(', ')}`,
+      deltaText: delta == null ? '—' : delta === 0 ? '=' : `${delta > 0 ? '+' : ''}${Math.round(delta * 10) / 10} ${unit}`,
+      deltaClass: delta == null ? 'text-faint' : delta > 0 ? 'text-success' : delta < 0 ? 'text-warning' : 'text-muted-foreground',
+    };
+  });
+
   return (
     <Card className={className}>
       <CardHeader className="flex-row items-baseline justify-between space-y-0">
         <CardTitle>Última sesión vs. plan</CardTitle>
         <span className="text-xs text-faint">{fmtShort(lastDate)}</span>
       </CardHeader>
-      <CardContent className="overflow-x-auto">
-        <table className="w-full min-w-[480px] text-[12.5px]">
+      <CardContent>
+        {/* A table from md; on phones each exercise folds into three short lines. */}
+        <table className="hidden w-full text-[13px] md:table">
           <thead>
             <tr className="border-b border-border text-left text-xs font-medium text-faint">
-              <th className="py-2 pr-3 font-extrabold">Ejercicio</th>
-              <th className="py-2 pr-3 font-extrabold">Plan</th>
-              <th className="py-2 pr-3 font-extrabold">Hecho ({unit})</th>
-              <th className="py-2 font-extrabold">Vs. semana anterior</th>
+              <th className="py-2 pr-3 font-medium">Ejercicio</th>
+              <th className="py-2 pr-3 font-medium">Plan</th>
+              <th className="py-2 pr-3 font-medium">Hecho ({unit})</th>
+              <th className="py-2 font-medium">Vs. semana anterior</th>
             </tr>
           </thead>
           <tbody>
-            {[...groups.entries()].map(([name, sets]) => {
-              const pe = sets[0].program_exercise;
-              const reps = pe ? (pe.rep_min != null && pe.rep_max != null && pe.rep_min !== pe.rep_max ? `${pe.rep_min}–${pe.rep_max}` : String(pe.rep_max ?? pe.rep_min ?? '—')) : '—';
-              const top = Math.max(...sets.map((s) => s.weight_kg ?? 0));
-              const prev = previousBest(name, sets[0].week_number);
-              const delta = prev != null && top > 0 ? kgToDisplay(top - prev, unit) : null;
-              return (
-                <tr key={name} className="border-b border-border last:border-0">
-                  <td className="py-2.5 pr-3 font-bold">{name}</td>
-                  <td className="py-2.5 pr-3 text-muted-foreground">{pe ? `${pe.sets} × ${reps}${pe.is_unilateral ? ' / lado' : ''}` : '—'}</td>
-                  <td className="py-2.5 pr-3 tabular-nums">
-                    {w(sets[0].weight_kg)} × {sets.map((s) => s.reps ?? '—').join(', ')}
-                  </td>
-                  <td className={cn('py-2.5 font-extrabold tabular-nums', delta == null ? 'text-faint' : delta > 0 ? 'text-success' : delta < 0 ? 'text-warning' : 'text-muted-foreground')}>
-                    {delta == null ? '—' : delta === 0 ? '=' : `${delta > 0 ? '+' : ''}${Math.round(delta * 10) / 10} ${unit}`}
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.map((r) => (
+              <tr key={r.name} className="border-b border-border last:border-0">
+                <td className="py-2.5 pr-3 font-semibold">{r.name}</td>
+                <td className="py-2.5 pr-3 text-muted-foreground">{r.plan}</td>
+                <td className="py-2.5 pr-3 tabular-nums">{r.done}</td>
+                <td className={cn('py-2.5 font-semibold tabular-nums', r.deltaClass)}>{r.deltaText}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
-        <button type="button" onClick={() => onGoTab('tracking')} className="mt-2 text-[13px] font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+        <ul className="flex flex-col md:hidden">
+          {rows.map((r) => (
+            <li key={r.name} className="border-b border-border py-2.5 last:border-0">
+              <div className="text-sm font-semibold">{r.name}</div>
+              <div className="text-xs text-muted-foreground">{r.plan}</div>
+              <div className="mt-1 flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="tabular-nums">
+                  {r.done} <span className="text-xs text-faint">{unit}</span>
+                </span>
+                <span className={cn('font-semibold tabular-nums', r.deltaClass)}>{r.deltaText}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <GoLink onClick={() => onGoTab('tracking')} className="-ml-2 mt-1 w-fit gap-1 px-2 text-[13px]">
           Ver todo el seguimiento
-        </button>
+        </GoLink>
       </CardContent>
     </Card>
   );
@@ -311,7 +346,7 @@ function Adherence({
               cy="56"
               r={R}
               fill="none"
-              stroke={pct >= 80 ? 'hsl(var(--success))' : 'hsl(var(--primary))'}
+              stroke={pct >= 80 ? 'hsl(var(--success))' : 'hsl(var(--warning))'}
               strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={`${(C * pct) / 100} ${C}`}
@@ -325,16 +360,16 @@ function Adherence({
         <dl className="flex min-w-0 flex-1 flex-col gap-2 text-[13px]">
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Entrenos</dt>
-            <dd className="font-extrabold tabular-nums">{planned ? `${trained} / ${planned}` : trained}</dd>
+            <dd className="font-semibold tabular-nums">{planned ? `${trained} / ${planned}` : trained}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-muted-foreground">Días con comidas</dt>
-            <dd className="font-extrabold tabular-nums">{mealDays} / 28</dd>
+            <dd className="font-semibold tabular-nums">{mealDays} / 28</dd>
           </div>
           {hasSupplementPlan && (
             <div className="flex justify-between gap-2">
               <dt className="text-muted-foreground">Días con suplementos</dt>
-              <dd className="font-extrabold tabular-nums">{supplementDays ? `${supplementDays.length} / 28` : '—'}</dd>
+              <dd className="font-semibold tabular-nums">{supplementDays ? `${supplementDays.length} / 28` : '—'}</dd>
             </div>
           )}
         </dl>
@@ -368,7 +403,7 @@ function WeightCard({
       <CardHeader className="flex-row items-baseline justify-between space-y-0">
         <CardTitle>Peso corporal</CardTitle>
         {delta != null && (
-          <span className="rounded-md bg-muted px-2 py-0.5 text-[11.5px] font-extrabold tabular-nums">
+          <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">
             {delta > 0 ? '+' : ''}
             {Math.round(delta * 10) / 10} {unit} · 30 d
           </span>
@@ -376,11 +411,11 @@ function WeightCard({
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">
         {!latest ? (
-          <p className="text-[12.5px] text-faint">Aún no ha registrado su peso.</p>
+          <Empty icon={Scale}>Aún no ha registrado su peso.</Empty>
         ) : (
           <>
             <div className="display text-[30px]">{formatWeight(latest.weight_kg, unit)}</div>
-            <div className="mt-1 text-[11.5px] text-faint">Último registro: {fmtShort(latest.measured_on)}</div>
+            <div className="mt-1 text-xs text-faint">Último registro: {fmtShort(latest.measured_on)}</div>
             {series.length >= 2 && (
               <div className="mt-2">
                 <TrendAreaChart data={series} />
@@ -390,9 +425,9 @@ function WeightCard({
         )}
         {/* Keeps the link at the bottom when the row is taller */}
         <div className="flex-1" />
-        <button type="button" onClick={() => onGoTab('progress')} className="mt-1 w-fit text-[13px] font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+        <GoLink onClick={() => onGoTab('progress')} className="-ml-2 mt-1 w-fit gap-1 px-2 text-[13px]">
           Ver medidas
-        </button>
+        </GoLink>
       </CardContent>
     </Card>
   );
@@ -432,9 +467,7 @@ export function CoachNotes({ clientId, className }: { clientId: string; classNam
         {note.isPending ? (
           <Skeleton className="h-24 rounded-xl" />
         ) : note.data === null ? (
-          <p className="text-[12.5px] text-faint">
-            Aplica la migración 20260926130000 en Supabase para activar las notas privadas.
-          </p>
+          <p className="text-[13px] text-muted-foreground">Las notas no están disponibles por ahora.</p>
         ) : (
           <>
             <label htmlFor={`note-${clientId}`} className="sr-only">
