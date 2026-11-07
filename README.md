@@ -36,7 +36,7 @@ supabase functions deploy reset-client-password --project-ref rzgwkwxskrovxnnymx
 supabase secrets set ALLOWED_ORIGINS=https://<panel-domain> --project-ref rzgwkwxskrovxnnymxqo
 ```
 
-The service-role key is provided to functions automatically. Until the functions are deployed and `ALLOWED_ORIGINS` includes this panel's origin, "Añadir cliente" and "Restablecer contraseña" fail.
+The service-role key is provided to functions automatically. Until the functions are deployed and `ALLOWED_ORIGINS` includes this panel's origin, "Añadir cliente" and "Restablecer contraseña" fail. "Restablecer contraseña" also needs that repo's migration `20261107120000_profiles_service_role_read.sql` (without it: `permission denied for table profiles`).
 
 Both functions return a **one-time temporary password** that the panel shows once (copy button) for the coach to share with the client over WhatsApp. The client signs in with it and changes it in the app's **Ajustes → Cambiar contraseña**. No email delivery is involved anywhere in this flow; a client who forgot their password asks the coach, who uses **Restablecer contraseña** on the client's page.
 

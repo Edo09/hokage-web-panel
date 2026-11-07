@@ -8,6 +8,7 @@
  *   20260717150100_memberships_one_per_client.sql — unique(client_id)
  * plus everything from the coaching-platform migration set.
  */
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 import { listNutritionPlansForClient } from '@/services/nutritionPlans';
 import { listSupplementPlansForClient } from '@/services/supplementPlans';
@@ -274,7 +275,7 @@ export async function createClient(input: {
   }>('create-client', {
     body: { email: input.email, display_name: input.display_name },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw await accountFunctionError(error, 'No se pudo crear el cliente.');
   if (!data?.user_id || !data.temp_password) {
     throw new Error(data?.error ?? 'No se pudo crear el cliente.');
   }
@@ -291,7 +292,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Gives a client who forgot their password a new one-time temporary
  *  password, via the reset-client-password Edge Function (service role, like
- *  createClient). The old password stops working immediately. */
+ *  createClient). The old password stops working immediately. Needs the
+ *  mobile repo's migration 20261107120000_profiles_service_role_read.sql. */
 export async function resetClientPassword(clientId: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke<{
     temp_password?: string;
@@ -299,9 +301,29 @@ export async function resetClientPassword(clientId: string): Promise<string> {
   }>('reset-client-password', {
     body: { user_id: clientId },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw await accountFunctionError(error, 'No se pudo restablecer la contraseña.');
   if (!data?.temp_password) throw new Error(data?.error ?? 'No se pudo restablecer la contraseña.');
   return data.temp_password;
+}
+
+/** What create-client / reset-client-password answer when they refuse, in
+ *  the coach's words. Anything else (Supabase Auth's own text) is shown as is. */
+const ACCOUNT_FUNCTION_MESSAGES: Record<string, string> = {
+  unauthenticated: 'Tu sesión expiró. Vuelve a iniciar sesión.',
+  forbidden: 'Solo el coach puede hacer esto.',
+  'client not found': 'Ese cliente ya no existe.',
+  'only client passwords can be reset': 'Solo se puede restablecer la contraseña de un cliente.',
+};
+
+/** supabase-js only says "Edge Function returned a non-2xx status code"; the
+ *  function's reason is the { error } in the response body. */
+async function accountFunctionError(error: unknown, fallback: string): Promise<Error> {
+  if (error instanceof FunctionsHttpError) {
+    const body = (await (error.context as Response).json().catch(() => null)) as { error?: string } | null;
+    return new Error(body?.error ? (ACCOUNT_FUNCTION_MESSAGES[body.error] ?? body.error) : fallback);
+  }
+  // No response at all: offline, not deployed, or this origin isn't in ALLOWED_ORIGINS.
+  return new Error('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.');
 }
 
 /** The coach's private note on a client (client_notes — coach-only RLS, the
