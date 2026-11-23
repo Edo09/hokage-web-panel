@@ -50,6 +50,10 @@ export function describeNotice(n: CoachNotification): NoticeView {
         detail: `${n.data.program_name} · acabó el ${fmtShort(n.data.end_date)}`,
         href: page('programs'),
       };
+    // The database can start writing a kind before this panel words it (the
+    // app repo's migrations ship first): it still gets a row, never undefined.
+    default:
+      return { tone: 'info', title: 'Novedad', detail: '', href: page() };
   }
 }
 
