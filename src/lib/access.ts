@@ -82,9 +82,11 @@ export function describeAccess(s: AccessSummary): { title: string; detail: strin
     return { title: 'Sin acceso', detail: 'Sin membresía vigente ni suscripción activa. Su historial sigue ahí.', tone: 'locked' };
   }
   const source = s.source === 'subscription' ? 'Por su suscripción' : 'Por su membresía';
-  return {
-    title: 'Con acceso',
-    detail: `${source} · ${s.endsAt ? `hasta el ${fmtDate(s.endsAt)}` : 'sin fecha de fin'}`,
-    tone: 'ok',
-  };
+  // `endsAt` is the first moment without access, which for a membership is the
+  // start of the day after its last day (the server's coach_day_end): name the
+  // day of the last moment WITH access, so the line agrees with the membership
+  // card. An end that cannot be read is left out.
+  const end = s.endsAt ? Date.parse(s.endsAt) : NaN;
+  const until = Number.isNaN(end) ? 'sin fecha de fin' : `hasta el ${fmtDate(new Date(end - 1))}`;
+  return { title: 'Con acceso', detail: `${source} · ${until}`, tone: 'ok' };
 }

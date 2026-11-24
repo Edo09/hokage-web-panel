@@ -220,4 +220,17 @@ describe('describeAccess', () => {
       tone: 'ok',
     });
   });
+
+  it("a membership's end is the start of the next day (the server's coach_day_end), so the line names the day before", () => {
+    // A membership expiring on 10 Dec ends at 00:00 on 11 Dec in the coach's
+    // calendar (Santo Domingo, which is the coach's browser): the membership
+    // card says 10 dic, so this line must too.
+    const endsAt = new Date(2026, 11, 11, 0, 0, 0).toISOString();
+    assert.equal(describeAccess({ kind: 'granted', source: 'membership', endsAt }).detail, 'Por su membresía · hasta el 10 dic 2026');
+  });
+
+  it('an end it cannot read is left out, never printed as NaN', () => {
+    const d = describeAccess({ kind: 'granted', source: 'subscription', endsAt: 'soon' });
+    assert.equal(d.detail, 'Por su suscripción · sin fecha de fin');
+  });
 });
