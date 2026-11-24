@@ -172,6 +172,28 @@ export interface Membership {
   updated_at: string;
 }
 
+/* ---------------- Premium access ----------------
+ * What coach_client_access() and get_my_access() say (migration
+ * 20261123120000_premium_access.sql in the mobile app repo), read by
+ * lib/access.ts. While premium_settings.enforced is false the server answers
+ * has_access = true for everyone, `source` is still the real one (null for a
+ * client with no membership and no subscription) and being_coached is the old
+ * membership rule: `hasAccess === false` is the only sign of a locked client. */
+
+/** Who grants a client access: the coach role, a store subscription, a coach-set membership. */
+export type AccessSource = 'coach' | 'subscription' | 'membership';
+
+export interface ClientAccess {
+  /** premium_settings.enforced: false = nobody is locked. The same for every client. */
+  enforced: boolean;
+  hasAccess: boolean;
+  source: AccessSource | null;
+  /** The old membership rule while the switch is off, real access once it is on. */
+  beingCoached: boolean;
+  /** When the access that exists now ends (ISO); null = it never ends, or there is none. */
+  endsAt: string | null;
+}
+
 /* ---------------- Coach Programs (multi-week periodized training) ----------------
  * Mirrors supabase/migrations/20260717120000_coach_programs.sql. A program is a
  * block: header → days (the split) → exercises (base prescription) + a GLOBAL
