@@ -10,6 +10,7 @@
  */
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
+import { bestEffort } from '@/lib/bestEffort';
 import { giveAccessNow, openEndedAccess, renewedUntil, toDateOnly } from '@/lib/memberships';
 import { groupPendingByClient } from '@/lib/requests';
 import { SUBSCRIPTION_COLUMNS } from '@/lib/subscription';
@@ -310,12 +311,13 @@ export async function getClientTrend(): Promise<number[]> {
  *  vouching for them, so the account also gets an active membership with no end
  *  date (written here with the coach's own rights; the function writes none). If
  *  that write fails the account still exists and so does its password:
- *  `accessGiven` says whether it worked. */
+ *  `accessGiven` says whether it worked. The same goes for reading the client
+ *  back: `client` is null if that fails, and the password is returned anyway. */
 export async function createClient(input: {
   display_name: string;
   email: string;
   giveAccess?: boolean;
-}): Promise<{ client: ClientWithMeta; tempPassword: string; accessGiven: boolean }> {
+}): Promise<{ client: ClientWithMeta | null; tempPassword: string; accessGiven: boolean }> {
   const { data, error } = await supabase.functions.invoke<{
     user_id?: string;
     temp_password?: string;
@@ -336,9 +338,11 @@ export async function createClient(input: {
 
   // handle_new_user + the email-sync trigger run in the same transaction as
   // the Edge Function's admin.createUser call, so the profile should already
-  // exist — but allow one short retry in case of read-replica lag.
-  const client = (await getClient(userId)) ?? (await wait(500).then(() => getClient(userId)));
-  if (!client) throw new Error('Cliente creado, pero tardó en aparecer. Refresca la lista.');
+  // exist — but allow one short retry in case of read-replica lag. The account
+  // and its one-time password exist now, so nothing that goes wrong reading the
+  // client back (it only fills `client`, which the dialog does not use) may
+  // hide the password.
+  const client = await bestEffort(async () => (await getClient(userId)) ?? (await wait(500).then(() => getClient(userId))));
   return { client, tempPassword: data.temp_password, accessGiven };
 }
 
