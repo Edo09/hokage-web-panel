@@ -14,7 +14,7 @@ npm run dev
 
 Sign in with a Supabase account whose `profiles.role = 'coach'`. Any other account is refused and signed back out (`src/hooks/useAuth.tsx`).
 
-`npm run build` type-checks and produces a production build in `dist/`.
+`npm run build` type-checks and produces a production build in `dist/`. `npm test` runs the pure-logic tests (`src/**/*.test.ts`) with Node's built-in test runner: no extra dependencies, and only `.ts` modules (the screens are checked by the build, lint and the browser).
 
 ## Before first use — apply these migrations
 
