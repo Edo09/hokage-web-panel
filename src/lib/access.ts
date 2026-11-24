@@ -78,7 +78,8 @@ export function accessSummary(a: Access): AccessSummary | null {
 /** The words for the Membresía tab's access line. */
 export function describeAccess(s: AccessSummary): { title: string; detail: string; tone: 'ok' | 'locked' } {
   if (s.kind === 'locked') {
-    return { title: 'Sin acceso', detail: 'No ve su programa ni su plan en la app. Su historial sigue ahí.', tone: 'locked' };
+    // The client page's header already says what they miss; this says why.
+    return { title: 'Sin acceso', detail: 'Sin membresía vigente ni suscripción activa. Su historial sigue ahí.', tone: 'locked' };
   }
   const source = s.source === 'subscription' ? 'Por su suscripción' : 'Por su membresía';
   return {

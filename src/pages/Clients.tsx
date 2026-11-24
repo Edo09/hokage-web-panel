@@ -104,6 +104,13 @@ export default function Clients() {
             const exp = expiryInfo(c.membership);
             // No membership, but a store subscription that grants access.
             const subscribed = !c.membership && c.subscription != null && grantsAccess(c.subscription, now);
+            // Beside the name from md up; on a phone, on the second line, so the name keeps its room.
+            const pills = (
+              <>
+                {c.pendingRequests.length > 0 && <RequestPill requests={c.pendingRequests} />}
+                {isLocked(c.access) && <NoAccessPill />}
+              </>
+            );
             return (
               <button
                 key={c.id}
@@ -118,11 +125,11 @@ export default function Clients() {
                   <span className="min-w-0">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate font-semibold">{c.display_name ?? c.email}</span>
-                      {c.pendingRequests.length > 0 && <RequestPill requests={c.pendingRequests} />}
-                      {isLocked(c.access) && <NoAccessPill />}
+                      <span className="hidden flex-none items-center gap-1.5 md:flex">{pills}</span>
                     </span>
-                    <span className="block truncate text-xs text-faint md:hidden">
-                      <span className={TONE_CLASS[exp.tone]}>
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs text-faint md:hidden">
+                      {pills}
+                      <span className={cn('truncate', TONE_CLASS[exp.tone])}>
                         {!c.membership
                           ? subscribed
                             ? 'Suscripción'

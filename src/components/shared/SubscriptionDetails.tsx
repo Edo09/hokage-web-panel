@@ -59,7 +59,7 @@ export function SubscriptionCard({ subscription }: { subscription: Subscription 
 export function SubscriptionLine({ subscription, className }: { subscription: Subscription; className?: string }) {
   const line = subscriptionLine(subscriptionView(subscription, new Date()));
   return (
-    <span title={line} className={cn('block truncate text-xs text-faint', className)}>
+    <span title={line} className={cn('line-clamp-2 break-words text-xs text-faint', className)}>
       {line}
     </span>
   );

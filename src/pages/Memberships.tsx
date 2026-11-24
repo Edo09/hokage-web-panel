@@ -183,7 +183,11 @@ export default function Memberships() {
                 >
                   <Avatar name={c.display_name ?? c.email} color={avatarColor(c.id)} />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{c.display_name ?? c.email}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-semibold">{c.display_name ?? c.email}</span>
+                      {/* Beside the name, not in the status cell: its width would shift the columns. On a phone it is in the status line below. */}
+                      {isLocked(c.access) && <NoAccessPill className="hidden lg:inline-flex" />}
+                    </span>
                     <span className="hidden truncate text-xs text-faint lg:block">{c.email}</span>
                     <span className="mt-1 flex min-w-0 items-center gap-2 lg:hidden">
                       <StatusBadge status={status} className="px-2 py-0.5" />
@@ -201,9 +205,8 @@ export default function Memberships() {
                 </button>
                 <span className="hidden truncate text-muted-foreground lg:block">{m ? m.plan_name || 'Sin plan' : '—'}</span>
                 <span className="hidden truncate font-semibold lg:block">{m ? money(m.price) : '—'}</span>
-                <span className="hidden flex-none items-center gap-1.5 lg:flex">
+                <span className="hidden flex-none lg:block">
                   <StatusBadge status={status} />
-                  {isLocked(c.access) && <NoAccessPill />}
                 </span>
                 <span className={cn('hidden truncate lg:block', TONE_CLASS[exp.tone])}>{expiryText ?? '—'}</span>
 

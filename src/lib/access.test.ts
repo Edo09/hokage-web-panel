@@ -197,10 +197,10 @@ describe('accessSummary', () => {
 });
 
 describe('describeAccess', () => {
-  it('a locked client: no program, no plan, history still there', () => {
+  it('a locked client: says why (the header already says what they miss), and that history is still there', () => {
     assert.deepEqual(describeAccess({ kind: 'locked' }), {
       title: 'Sin acceso',
-      detail: 'No ve su programa ni su plan en la app. Su historial sigue ahí.',
+      detail: 'Sin membresía vigente ni suscripción activa. Su historial sigue ahí.',
       tone: 'locked',
     });
   });
