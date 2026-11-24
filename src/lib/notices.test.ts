@@ -71,3 +71,39 @@ describe('describeNotice', () => {
     assert.deepEqual(describeNotice(n), { tone: 'info', title: 'Novedad', detail: '', href: '/clients/c1' });
   });
 });
+
+describe('describeNotice: content_requested', () => {
+  const requested = (kind: string, note: string | null): CoachNotification =>
+    ({ ...base, kind: 'content_requested', data: { kind, request_id: 'r1', note } }) as unknown as CoachNotification;
+
+  it('a program request opens the programs tab and carries the note', () => {
+    assert.deepEqual(describeNotice(requested('program', 'Quiero ganar masa')), {
+      tone: 'info',
+      title: 'Solicitó un programa',
+      detail: 'Quiero ganar masa',
+      href: '/clients/c1?tab=programs',
+    });
+  });
+
+  it('a nutrition plan request opens the nutrition tab', () => {
+    assert.deepEqual(describeNotice(requested('nutrition_plan', null)), {
+      tone: 'info',
+      title: 'Solicitó un plan de nutrición',
+      detail: 'Sin nota',
+      href: '/clients/c1?tab=nutrition',
+    });
+  });
+
+  it('a blank note says there is none', () => {
+    assert.equal(describeNotice(requested('program', '   ')).detail, 'Sin nota');
+  });
+
+  it('a request kind this panel does not know, or a row with no data, is a plain «Novedad», never a throw', () => {
+    const plain = { tone: 'info', title: 'Novedad', detail: '', href: '/clients/c1' };
+    assert.deepEqual(describeNotice(requested('supplement_plan', null)), plain);
+    const empty = { ...base, kind: 'content_requested', data: {} } as unknown as CoachNotification;
+    assert.deepEqual(describeNotice(empty), plain);
+    const none = { ...base, kind: 'content_requested', data: null } as unknown as CoachNotification;
+    assert.deepEqual(describeNotice(none), plain);
+  });
+});

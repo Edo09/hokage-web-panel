@@ -107,6 +107,10 @@ function assemble(
   return {
     ...(profile as unknown as Client),
     membership: Array.isArray(membershipEmbed) ? (membershipEmbed[0] ?? null) : (membershipEmbed ?? null),
+    // The Premium reads (subscription, requests, access) are added next.
+    subscription: null,
+    pendingRequests: [],
+    access: null,
     routines: routinesByUser[id] ?? [],
     meals: mealsByUser[id] ?? [],
     logs: logsByUser[id] ?? [],
@@ -179,6 +183,10 @@ export async function listClientSummaries(): Promise<ClientSummary[]> {
     return {
       ...(p as unknown as Client),
       membership: Array.isArray(membershipEmbed) ? (membershipEmbed[0] ?? null) : (membershipEmbed ?? null),
+      // The Premium reads (subscription, requests, access) are added next.
+      subscription: null,
+      pendingRequests: [],
+      access: null,
       coachRoutineCount: flags.coach,
       selfRoutineCount: flags.self,
       logs: recentLogs[id] ?? [],

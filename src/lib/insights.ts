@@ -4,6 +4,8 @@
  * summaries into per-client facts, then into prioritized action items.
  */
 import type { ClientSummary } from '@/types';
+import { isCoached } from '@/lib/access';
+import { pendingOf, requestDetail, requestWords } from '@/lib/requests';
 import { keyDaysAgo, toKey, type RosterActivity } from '@/services/insights';
 
 const DAY = 86_400_000;
@@ -135,6 +137,23 @@ export function buildAttention(clients: ClientSummary[], pulse: Map<string, Clie
   const items: AttentionItem[] = [];
   const page = (c: ClientSummary, tab?: string) => `/clients/${c.id}${tab ? `?tab=${tab}` : ''}`;
 
+  // A client asked the coach for something: first of all, oldest first, and
+  // whoever they are (membership, access: asking is the news).
+  const asked = clients.flatMap((c) => pendingOf(c.pendingRequests).map((r) => ({ c, r })));
+  asked.sort((a, b) => (Date.parse(a.r.created_at) || 0) - (Date.parse(b.r.created_at) || 0));
+  for (const { c, r } of asked) {
+    const words = requestWords(r.kind);
+    if (!words) continue;
+    items.push({
+      client: c,
+      tone: 'info',
+      rank: -1,
+      title: words.title,
+      detail: requestDetail(r.note),
+      action: { label: words.action, href: page(c, words.tab) },
+    });
+  }
+
   for (const c of clients) {
     const p = pulse.get(c.id);
     const m = c.membership;
@@ -151,9 +170,10 @@ export function buildAttention(clients: ClientSummary[], pulse: Map<string, Clie
       }
     }
 
-    // Only chase training for clients who are currently being coached.
-    const coached = status === 'active' || status == null;
-    if (!coached) continue;
+    // Only chase training for clients who are currently being coached: the
+    // server's answer, which while the switch is off is the old rule (an active
+    // membership, or none), and that same rule when there is no answer.
+    if (!isCoached(m, c.access)) continue;
 
     const prog = p?.program;
     if (!prog) {

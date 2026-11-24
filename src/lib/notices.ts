@@ -5,6 +5,7 @@
  */
 import type { CoachNotification } from '@/types';
 import type { AttentionTone } from '@/lib/insights';
+import { requestDetail, requestWords } from '@/lib/requests';
 import { fmtShort, relTime } from '@/lib/utils';
 
 export interface NoticeView {
@@ -19,6 +20,7 @@ export const noticeClientName = (n: CoachNotification): string =>
 
 export function describeNotice(n: CoachNotification): NoticeView {
   const page = (tab?: string) => `/clients/${n.client_id}${tab ? `?tab=${tab}` : ''}`;
+  const generic = (): NoticeView => ({ tone: 'info', title: 'Novedad', detail: '', href: page() });
   switch (n.kind) {
     case 'day_completed':
       return {
@@ -50,10 +52,17 @@ export function describeNotice(n: CoachNotification): NoticeView {
         detail: `${n.data.program_name} · acabó el ${fmtShort(n.data.end_date)}`,
         href: page('programs'),
       };
+    case 'content_requested': {
+      // A request kind this panel cannot word is a plain «Novedad», like any
+      // kind it does not know.
+      const words = requestWords(String(n.data?.kind));
+      if (!words) return generic();
+      return { tone: 'info', title: words.title, detail: requestDetail(n.data.note), href: page(words.tab) };
+    }
     // The database can start writing a kind before this panel words it (the
     // app repo's migrations ship first): it still gets a row, never undefined.
     default:
-      return { tone: 'info', title: 'Novedad', detail: '', href: page() };
+      return generic();
   }
 }
 

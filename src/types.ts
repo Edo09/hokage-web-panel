@@ -216,6 +216,24 @@ export interface Subscription {
   last_synced_at: string;
 }
 
+export type ContentRequestKind = 'program' | 'nutrition_plan';
+export type ContentRequestStatus = 'pending' | 'fulfilled' | 'dismissed';
+
+/** `content_requests` row: a client asked the coach for a program or a nutrition
+ *  plan (the app's «Solicitar programa» / «Solicitar Plan de nutrición»). Created
+ *  only by the request_content() function; assigning the content closes it
+ *  (a trigger), and the coach can dismiss it. */
+export interface ContentRequest {
+  id: string;
+  user_id: string;
+  kind: ContentRequestKind;
+  status: ContentRequestStatus;
+  /** What the client wrote, up to 500 characters. */
+  note: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
 /* ---------------- Coach Programs (multi-week periodized training) ----------------
  * Mirrors supabase/migrations/20260717120000_coach_programs.sql. A program is a
  * block: header → days (the split) → exercises (base prescription) + a GLOBAL
@@ -598,6 +616,12 @@ export interface CoachProfile {
 /** Full aggregate used by the client DETAIL screen (all tabs read it). */
 export interface ClientWithMeta extends Client {
   membership: Membership | null;
+  /** The store subscription, read-only (Premium). */
+  subscription: Subscription | null;
+  /** Requests for a program or a nutrition plan the coach has not answered. */
+  pendingRequests: ContentRequest[];
+  /** null = unknown (the server could not be asked): the old membership rules apply. */
+  access: ClientAccess | null;
   routines: RoutineWithExercises[];
   meals: MealWithItems[];
   logs: WorkoutLog[];
@@ -613,6 +637,12 @@ export interface ClientWithMeta extends Client {
  *  graph for every client was pure waste. */
 export interface ClientSummary extends Client {
   membership: Membership | null;
+  /** The store subscription, read-only (Premium). */
+  subscription: Subscription | null;
+  /** Requests for a program or a nutrition plan the coach has not answered, oldest first. */
+  pendingRequests: ContentRequest[];
+  /** null = unknown (the server could not be asked): the old membership rules apply. */
+  access: ClientAccess | null;
   coachRoutineCount: number;
   selfRoutineCount: number;
   /** Recent workout logs, date-DESC, projected to the fields the lists render. */
@@ -623,7 +653,7 @@ export interface ClientSummary extends Client {
  * Mirrors supabase/migrations/20261024130000_coach_notifications.sql in the
  * mobile app repo. The database writes them; the panel reads them, marks them
  * read and words them (lib/notices.ts) from `kind` + `data`. */
-export type CoachNotificationKind = 'day_completed' | 'inactive' | 'block_ending' | 'block_ended';
+export type CoachNotificationKind = 'day_completed' | 'inactive' | 'block_ending' | 'block_ended' | 'content_requested';
 
 interface CoachNotificationBase {
   id: string;
@@ -648,4 +678,9 @@ export type CoachNotification = CoachNotificationBase &
       }
     | { kind: 'block_ending'; data: { program_id: string; program_name: string; duration_weeks: number; end_date: string } }
     | { kind: 'block_ended'; data: { program_id: string; program_name: string; end_date: string } }
+    | {
+        kind: 'content_requested';
+        /** `kind` = what was asked for; `note` = what the client wrote, if anything. */
+        data: { kind: ContentRequestKind; request_id: string; note: string | null };
+      }
   );
