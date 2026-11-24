@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { CreditCard, Pause, Pencil, Play, RotateCw } from 'lucide-react';
-import type { ClientWithMeta, Membership, MembershipStatus } from '@/types';
+import { CreditCard, Pause, Pencil, Play, RotateCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import type { ClientAccess, ClientWithMeta, Membership, MembershipStatus } from '@/types';
 import { renewMembership, updateMembership } from '@/services/clients';
+import { accessSummary, describeAccess } from '@/lib/access';
 import { cn, expiryInfo, fmtDate, fromDateInput, money, STATUS_LABELS, toDateInput } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { SubscriptionCard } from '@/components/shared/SubscriptionDetails';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -68,7 +70,9 @@ export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; o
   };
 
   return (
-    <div className="mx-auto w-full max-w-[640px]">
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4">
+      <AccessLine access={client.access} />
+
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle>Membresía</CardTitle>
@@ -133,6 +137,8 @@ export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; o
         </CardContent>
       </Card>
 
+      {client.subscription && <SubscriptionCard subscription={client.subscription} />}
+
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent>
           <DialogHeader>
@@ -163,6 +169,32 @@ export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; o
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Whether the client can use the coach's program and plan, and why. Only once
+ *  Premium is enforced: while it is off everyone has access and there is
+ *  nothing to say (accessSummary is null). */
+function AccessLine({ access }: { access: ClientAccess | null }) {
+  const summary = accessSummary(access);
+  if (!summary) return null;
+  const a = describeAccess(summary);
+  const locked = a.tone === 'locked';
+  const Icon = locked ? ShieldAlert : ShieldCheck;
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex items-start gap-3 rounded-xl border px-4 py-3',
+        locked ? 'border-warning/40 bg-warning/10' : 'border-success/30 bg-success/10',
+      )}
+    >
+      <Icon className={cn('mt-0.5 h-4 w-4 flex-none', locked ? 'text-warning' : 'text-success')} strokeWidth={2} aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{a.title}</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">{a.detail}</p>
+      </div>
     </div>
   );
 }

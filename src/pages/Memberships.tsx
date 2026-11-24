@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { AlertCircle, CreditCard, MoreHorizontal, Pause, Play, RotateCw, Users } from 'lucide-react';
 import type { ClientSummary } from '@/types';
 import { listClientSummaries, renewMembership, updateMembership } from '@/services/clients';
+import { isLocked } from '@/lib/access';
+import { renewedUntil } from '@/lib/memberships';
 import { qk } from '@/lib/queryClient';
 import { avatarColor, cn, daysDiff, expiryInfo, fmtDate, money } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -18,6 +20,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { StatusBadge, type BadgeStatus } from '@/components/shared/StatusBadge';
+import { NoAccessPill } from '@/components/shared/AccessBadges';
+import { SubscriptionLine } from '@/components/shared/SubscriptionDetails';
 import { Avatar } from '@/components/shared/Avatar';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { TableSkeleton } from '@/components/shared/TableSkeleton';
@@ -68,14 +72,6 @@ interface RowMeta {
 const WEIGHT: Record<BadgeStatus, number> = { expired: 0, paused: 2, none: 3, active: 4, cancelled: 5 };
 
 const firstName = (c: ClientSummary) => (c.display_name ?? c.email).split(' ')[0];
-
-/** Where a 30-day renewal lands — the same rule renewMembership applies. */
-const renewedUntil = (c: ClientSummary): Date => {
-  const exp = c.membership?.expires_at;
-  const now = new Date();
-  const base = exp && new Date(exp) > now ? new Date(exp) : now;
-  return new Date(base.getTime() + 30 * 86_400_000);
-};
 
 export default function Memberships() {
   const { data: clients, isPending, isError, refetch } = useQuery({
@@ -191,6 +187,7 @@ export default function Memberships() {
                     <span className="hidden truncate text-xs text-faint lg:block">{c.email}</span>
                     <span className="mt-1 flex min-w-0 items-center gap-2 lg:hidden">
                       <StatusBadge status={status} className="px-2 py-0.5" />
+                      {isLocked(c.access) && <NoAccessPill />}
                       {expiryText && <span className={cn('truncate text-xs', TONE_CLASS[exp.tone])}>{expiryText}</span>}
                     </span>
                     {m && (
@@ -198,12 +195,15 @@ export default function Memberships() {
                         {m.plan_name || 'Sin plan'} · {money(m.price)}
                       </span>
                     )}
+                    {/* The store subscription, read-only, beside the manual membership. */}
+                    {c.subscription && <SubscriptionLine subscription={c.subscription} className="mt-0.5" />}
                   </span>
                 </button>
                 <span className="hidden truncate text-muted-foreground lg:block">{m ? m.plan_name || 'Sin plan' : '—'}</span>
                 <span className="hidden truncate font-semibold lg:block">{m ? money(m.price) : '—'}</span>
-                <span className="hidden flex-none lg:block">
+                <span className="hidden flex-none items-center gap-1.5 lg:flex">
                   <StatusBadge status={status} />
+                  {isLocked(c.access) && <NoAccessPill />}
                 </span>
                 <span className={cn('hidden truncate lg:block', TONE_CLASS[exp.tone])}>{expiryText ?? '—'}</span>
 
@@ -303,7 +303,7 @@ export default function Memberships() {
               {renewTarget && firstName(renewTarget)}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Queda activa hasta el {renewTarget && fmtDate(renewedUntil(renewTarget))}.
+              Queda activa hasta el {renewTarget && fmtDate(renewedUntil(renewTarget.membership, new Date()))}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

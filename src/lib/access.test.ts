@@ -1,7 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClientAccess, MembershipStatus } from '@/types';
-import { accessSummary, isActiveClient, isCoached, isLocked, parseClientAccess, parseEnforced } from '@/lib/access';
+import {
+  accessSummary,
+  describeAccess,
+  isActiveClient,
+  isCoached,
+  isLocked,
+  parseClientAccess,
+  parseEnforced,
+} from '@/lib/access';
 
 /** What the server answers while the switch is off for a client with nothing. */
 const access = (over: Partial<ClientAccess> = {}): ClientAccess => ({
@@ -185,5 +193,31 @@ describe('accessSummary', () => {
 
   it('has nothing to say about the coach role', () => {
     assert.equal(accessSummary(access({ enforced: true, source: 'coach' })), null);
+  });
+});
+
+describe('describeAccess', () => {
+  it('a locked client: no program, no plan, history still there', () => {
+    assert.deepEqual(describeAccess({ kind: 'locked' }), {
+      title: 'Sin acceso',
+      detail: 'No ve su programa ni su plan en la app. Su historial sigue ahí.',
+      tone: 'locked',
+    });
+  });
+
+  it('access from a subscription says until when', () => {
+    assert.deepEqual(describeAccess({ kind: 'granted', source: 'subscription', endsAt: '2026-12-12T12:00:00+00:00' }), {
+      title: 'Con acceso',
+      detail: 'Por su suscripción · hasta el 12 dic 2026',
+      tone: 'ok',
+    });
+  });
+
+  it('access from a membership with no end date says so', () => {
+    assert.deepEqual(describeAccess({ kind: 'granted', source: 'membership', endsAt: null }), {
+      title: 'Con acceso',
+      detail: 'Por su membresía · sin fecha de fin',
+      tone: 'ok',
+    });
   });
 });

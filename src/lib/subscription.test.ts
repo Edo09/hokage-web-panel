@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Subscription } from '@/types';
-import { SUBSCRIPTION_COLUMNS, grantsAccess, storeLabel, subscriptionView } from '@/lib/subscription';
+import { SUBSCRIPTION_COLUMNS, grantsAccess, storeLabel, subscriptionLine, subscriptionView } from '@/lib/subscription';
 
 const NOW = new Date('2026-11-24T16:00:00Z');
 
@@ -170,5 +170,27 @@ describe('SUBSCRIPTION_COLUMNS', () => {
       assert.ok(cols.includes(c), c);
     }
     assert.ok(!cols.includes('rc_app_user_id') && !cols.includes('last_event_id'));
+  });
+});
+
+describe('subscriptionLine', () => {
+  it('is one quiet line: the store, the state and the date', () => {
+    assert.equal(subscriptionLine(subscriptionView(sub(), NOW)), 'Suscripción · Activa · App Store · Se renueva el 12 dic 2026');
+  });
+
+  it('marks a test purchase', () => {
+    assert.equal(
+      subscriptionLine(subscriptionView(sub({ environment: 'sandbox', store: 'play_store' }), NOW)),
+      'Suscripción · Activa · Google Play · Se renueva el 12 dic 2026 · prueba',
+    );
+  });
+
+  it('leaves out a date it does not have, with no dangling separator', () => {
+    assert.equal(subscriptionLine(subscriptionView(sub({ expires_at: null }), NOW)), 'Suscripción · Activa · App Store');
+  });
+
+  it('says when it ended', () => {
+    const v = subscriptionView(sub({ access_until: '2026-11-20T12:00:00Z' }), NOW);
+    assert.equal(subscriptionLine(v), 'Suscripción · Vencida · App Store · Terminó el 20 nov 2026');
   });
 });

@@ -118,3 +118,8 @@ export function subscriptionView(s: Subscription, now: Date): SubscriptionView {
     hint: status === 'billing_issue' ? 'La tienda no pudo cobrar.' : null,
   };
 }
+
+/** One quiet line for a list row: «Suscripción · Activa · App Store · Se renueva el 12 dic 2026». */
+export function subscriptionLine(v: SubscriptionView): string {
+  return ['Suscripción', v.statusLabel, v.storeLabel, v.dateLabel, v.sandbox ? 'prueba' : null].filter(Boolean).join(' · ');
+}

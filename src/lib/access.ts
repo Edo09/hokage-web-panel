@@ -9,6 +9,7 @@
  * so «locked» can only ever mean `enforced && !hasAccess`, never `source == null`.
  */
 import type { AccessSource, ClientAccess, MembershipStatus } from '@/types';
+import { fmtDate } from '@/lib/utils';
 
 const SOURCES: readonly string[] = ['coach', 'subscription', 'membership'];
 
@@ -72,4 +73,17 @@ export function accessSummary(a: Access): AccessSummary | null {
     return { kind: 'granted', source: a.source, endsAt: a.endsAt };
   }
   return null;
+}
+
+/** The words for the Membresía tab's access line. */
+export function describeAccess(s: AccessSummary): { title: string; detail: string; tone: 'ok' | 'locked' } {
+  if (s.kind === 'locked') {
+    return { title: 'Sin acceso', detail: 'No ve su programa ni su plan en la app. Su historial sigue ahí.', tone: 'locked' };
+  }
+  const source = s.source === 'subscription' ? 'Por su suscripción' : 'Por su membresía';
+  return {
+    title: 'Con acceso',
+    detail: `${source} · ${s.endsAt ? `hasta el ${fmtDate(s.endsAt)}` : 'sin fecha de fin'}`,
+    tone: 'ok',
+  };
 }
