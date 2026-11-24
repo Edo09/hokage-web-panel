@@ -6,7 +6,7 @@ import { Bell, BellOff } from 'lucide-react';
 import type { CoachNotification } from '@/types';
 import { qk } from '@/lib/queryClient';
 import { cn, initials } from '@/lib/utils';
-import { describeNotice, noticeClientName, noticeTime } from '@/lib/notices';
+import { describeNotice, noticeClientName, noticeNeedsListRefresh, noticeTime } from '@/lib/notices';
 import type { AttentionTone } from '@/lib/insights';
 import {
   getCoachNotifications,
@@ -65,7 +65,18 @@ export function NotificationBell() {
   const unread = feed?.unread ?? 0;
 
   useEffect(
-    () => subscribeToNotifications(() => void queryClient.invalidateQueries({ queryKey: qk.coachNotifications })),
+    () =>
+      subscribeToNotifications((change) => {
+        void queryClient.invalidateQueries({ queryKey: qk.coachNotifications });
+        // A new request is also the first row of the Dashboard's attention list,
+        // a pill in the clients list and a banner on the client's page: those
+        // are cached for a minute, so an open page would not show what the bell
+        // just announced.
+        if (noticeNeedsListRefresh(change)) {
+          void queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
+          void queryClient.invalidateQueries({ queryKey: qk.clientPages });
+        }
+      }),
     [queryClient],
   );
 

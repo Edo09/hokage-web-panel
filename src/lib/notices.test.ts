@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CoachNotification } from '@/types';
-import { describeNotice } from '@/lib/notices';
+import { describeNotice, noticeNeedsListRefresh } from '@/lib/notices';
 
 const base = {
   id: 'n1',
@@ -105,5 +105,27 @@ describe('describeNotice: content_requested', () => {
     assert.deepEqual(describeNotice(empty), plain);
     const none = { ...base, kind: 'content_requested', data: null } as unknown as CoachNotification;
     assert.deepEqual(describeNotice(none), plain);
+  });
+});
+
+describe('noticeNeedsListRefresh', () => {
+  const change = (eventType: string, kind: unknown) => ({ eventType, new: { id: 'n1', kind }, old: {} });
+
+  it('a new request is news the lists show too (the Dashboard, the clients list)', () => {
+    assert.equal(noticeNeedsListRefresh(change('INSERT', 'content_requested')), true);
+  });
+
+  it('any other new notice, and any change that is not an insert, is not', () => {
+    for (const kind of ['day_completed', 'inactive', 'block_ending', 'block_ended', 'future_kind']) {
+      assert.equal(noticeNeedsListRefresh(change('INSERT', kind)), false, kind);
+    }
+    assert.equal(noticeNeedsListRefresh(change('UPDATE', 'content_requested')), false, 'marking one read');
+    assert.equal(noticeNeedsListRefresh(change('DELETE', 'content_requested')), false);
+  });
+
+  it('a change it cannot read is not, and never throws', () => {
+    for (const bad of [null, undefined, {}, 'INSERT', { eventType: 'INSERT' }, { eventType: 'INSERT', new: null }]) {
+      assert.equal(noticeNeedsListRefresh(bad), false);
+    }
   });
 });

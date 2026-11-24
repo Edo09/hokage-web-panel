@@ -53,11 +53,12 @@ export async function markAllNotificationsRead(): Promise<void> {
 }
 
 /** Calls `onChange` for every notice added, read or deleted (this tab or
- *  another). Returns the unsubscribe. */
-export function subscribeToNotifications(onChange: () => void): () => void {
+ *  another), with Realtime's change (`eventType`, `new`, `old`). Returns the
+ *  unsubscribe. */
+export function subscribeToNotifications(onChange: (change: unknown) => void): () => void {
   const channel = supabase
     .channel('coach-notifications')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'coach_notifications' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'coach_notifications' }, (change) => onChange(change))
     .subscribe();
   return () => {
     void supabase.removeChannel(channel);

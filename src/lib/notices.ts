@@ -74,3 +74,12 @@ export function noticeTime(createdAt: string): string {
   const day = relTime(createdAt);
   return day === 'Hoy' ? `hace ${Math.floor(mins / 60)} h` : day;
 }
+
+/** Whether a Realtime change to coach_notifications is news the page lists show
+ *  too, not only the bell: a new request, which is the first row of the
+ *  Dashboard's attention list. Anything else the bell hears (a day completed, a
+ *  notice marked read) changes nothing the lists show. */
+export function noticeNeedsListRefresh(change: unknown): boolean {
+  const c = change as { eventType?: unknown; new?: { kind?: unknown } | null } | null | undefined;
+  return c?.eventType === 'INSERT' && c.new?.kind === 'content_requested';
+}

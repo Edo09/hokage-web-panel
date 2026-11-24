@@ -25,6 +25,8 @@ export const qk = {
   programTemplates: ['program-templates'] as const,
   templateAssignments: ['template-assignments'] as const,
   client: (id: string) => ['client', id] as const,
+  /** Every client page's query (the prefix of `client(id)`). */
+  clientPages: ['client'] as const,
   clientTrend: ['client-trend'] as const,
   programs: (clientId: string) => ['programs', clientId] as const,
   nutritionTemplates: ['nutrition-templates'] as const,
