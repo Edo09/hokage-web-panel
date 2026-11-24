@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { openEndedAccess, renewedUntil, toDateOnly } from '@/lib/memberships';
+import { giveAccessNow, openEndedAccess, renewedUntil, toDateOnly } from '@/lib/memberships';
 
 const NOW = new Date('2026-11-24T16:00:00Z');
 const DAY = 86_400_000;
@@ -40,5 +40,34 @@ describe('openEndedAccess', () => {
       started_at: '2026-11-24',
       expires_at: null,
     });
+  });
+});
+
+describe('giveAccessNow', () => {
+  it('does nothing when it was not asked for', async () => {
+    let calls = 0;
+    assert.equal(await giveAccessNow(false, async () => void calls++), false);
+    assert.equal(calls, 0);
+  });
+
+  it('writes once when asked, and says it worked', async () => {
+    let calls = 0;
+    assert.equal(await giveAccessNow(true, async () => void calls++), true);
+    assert.equal(calls, 1);
+  });
+
+  it('a failed write is a «false», never a throw: the account exists and its one-time password must still be shown', async () => {
+    assert.equal(
+      await giveAccessNow(true, async () => {
+        throw new Error('permission denied');
+      }),
+      false,
+    );
+    assert.equal(
+      await giveAccessNow(true, () => {
+        throw new Error('thrown before it returns a promise');
+      }),
+      false,
+    );
   });
 });

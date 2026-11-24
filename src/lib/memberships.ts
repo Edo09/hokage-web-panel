@@ -23,3 +23,16 @@ export function renewedUntil(m: { expires_at: string | null } | null, now: Date,
 export function openEndedAccess(now: Date): { status: 'active'; started_at: string; expires_at: null } {
   return { status: 'active', started_at: toDateOnly(now), expires_at: null };
 }
+
+/** «Dar acceso ahora» once the account exists: runs `write` when it was asked
+ *  for and says whether it worked. A failure is `false`, never a throw: the
+ *  account is already created and its one-time password still has to be shown. */
+export async function giveAccessNow(wanted: boolean, write: () => Promise<unknown>): Promise<boolean> {
+  if (!wanted) return false;
+  try {
+    await write();
+    return true;
+  } catch {
+    return false;
+  }
+}

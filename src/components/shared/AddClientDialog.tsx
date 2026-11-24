@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { createClient } from '@/services/clients';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { TempPasswordReveal } from '@/components/shared/TempPasswordReveal';
 import {
   Dialog,
@@ -34,12 +36,17 @@ export function AddClientDialog({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
+  // «Dar acceso ahora»: on by default, since a coach who adds someone by hand is vouching for them.
+  const [giveAccess, setGiveAccess] = useState(true);
+  const [accessFailed, setAccessFailed] = useState(false);
 
   const reset = () => {
     setName('');
     setEmail('');
     setError('');
     setTempPassword(null);
+    setGiveAccess(true);
+    setAccessFailed(false);
     setSaving(false);
   };
 
@@ -55,7 +62,8 @@ export function AddClientDialog({
     if (!e.includes('@') || !e.includes('.')) return setError('Escribe un correo válido.');
     setSaving(true);
     try {
-      const { tempPassword: pwd } = await createClient({ display_name: n, email: e });
+      const { tempPassword: pwd, accessGiven } = await createClient({ display_name: n, email: e, giveAccess });
+      setAccessFailed(giveAccess && !accessGiven);
       setTempPassword(pwd);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear el cliente.');
@@ -118,6 +126,16 @@ export function AddClientDialog({
                   }}
                 />
               </div>
+              <div className="flex items-center gap-2.5">
+                <Switch id="add-access" checked={giveAccess} onCheckedChange={setGiveAccess} />
+                <Label htmlFor="add-access" className="cursor-pointer text-sm text-foreground">
+                  Dar acceso ahora
+                </Label>
+                <InfoTip label="Qué hace «Dar acceso ahora»">
+                  Crea una membresía activa y sin vencimiento junto con la cuenta, para que el cliente use su programa y su
+                  plan desde el primer día.
+                </InfoTip>
+              </div>
               {error && (
                 <p id="add-client-error" role="alert" className="text-[13px] text-destructive">
                   {error}
@@ -140,6 +158,11 @@ export function AddClientDialog({
               <>
                 Comparte esta contraseña temporal con {name || 'el cliente'} (WhatsApp). Podrá
                 cambiarla en la app en <span className="font-semibold">Ajustes</span>.
+                {accessFailed && (
+                  <span role="alert" className="mt-2 block text-warning">
+                    No se pudo dar acceso. Hazlo desde su pestaña Membresía.
+                  </span>
+                )}
               </>
             }
             password={tempPassword}

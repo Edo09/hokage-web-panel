@@ -10,7 +10,7 @@
  */
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
-import { renewedUntil, toDateOnly } from '@/lib/memberships';
+import { giveAccessNow, openEndedAccess, renewedUntil, toDateOnly } from '@/lib/memberships';
 import { groupPendingByClient } from '@/lib/requests';
 import { SUBSCRIPTION_COLUMNS } from '@/lib/subscription';
 import { getClientAccess } from '@/services/access';
@@ -304,11 +304,18 @@ export async function getClientTrend(): Promise<number[]> {
  *
  *  Returns the one-time temporary password the coach must hand to the client
  *  (WhatsApp); it is NOT retrievable again. The client signs in with it and
- *  changes it from the app's Ajustes screen. */
+ *  changes it from the app's Ajustes screen.
+ *
+ *  `giveAccess` («Dar acceso ahora»): the coach, who adds someone by hand, is
+ *  vouching for them, so the account also gets an active membership with no end
+ *  date (written here with the coach's own rights; the function writes none). If
+ *  that write fails the account still exists and so does its password:
+ *  `accessGiven` says whether it worked. */
 export async function createClient(input: {
   display_name: string;
   email: string;
-}): Promise<{ client: ClientWithMeta; tempPassword: string }> {
+  giveAccess?: boolean;
+}): Promise<{ client: ClientWithMeta; tempPassword: string; accessGiven: boolean }> {
   const { data, error } = await supabase.functions.invoke<{
     user_id?: string;
     temp_password?: string;
@@ -321,12 +328,18 @@ export async function createClient(input: {
     throw new Error(data?.error ?? 'No se pudo crear el cliente.');
   }
 
+  const userId = data.user_id;
+  // Before reading the client back, so the membership is part of what returns.
+  const accessGiven = await giveAccessNow(input.giveAccess === true, () =>
+    updateMembership(userId, openEndedAccess(new Date())),
+  );
+
   // handle_new_user + the email-sync trigger run in the same transaction as
   // the Edge Function's admin.createUser call, so the profile should already
   // exist — but allow one short retry in case of read-replica lag.
-  const client = (await getClient(data.user_id)) ?? (await wait(500).then(() => getClient(data.user_id!)));
+  const client = (await getClient(userId)) ?? (await wait(500).then(() => getClient(userId)));
   if (!client) throw new Error('Cliente creado, pero tardó en aparecer. Refresca la lista.');
-  return { client, tempPassword: data.temp_password };
+  return { client, tempPassword: data.temp_password, accessGiven };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
