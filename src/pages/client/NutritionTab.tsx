@@ -69,6 +69,7 @@ import { MealDayRow } from '@/pages/client/MealDayRow';
 import { nonEmptyMeals } from '@/lib/mealRegistrations';
 import { PlanCard, PlanTag, type PlanMenuItem } from '@/components/shared/PlanCard';
 import { AssignDialog } from '@/components/shared/AssignDialog';
+import { RequestBanner } from '@/components/shared/RequestBanner';
 
 /** Active first, then newest — the running plan is what a coach opens for. */
 const byRelevance = <T extends { status: PlanStatus; start_date: string }>(a: T, b: T) => {
@@ -125,6 +126,8 @@ export function NutritionTab({ client, onChanged }: { client: ClientWithMeta; on
 
   return (
     <div className="flex flex-col gap-8">
+      <RequestBanner requests={client.pendingRequests} kind="nutrition_plan" onChanged={onChanged} />
+
       <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-5">
         <NutritionPlanSection client={client} onChanged={invalidate} />
         <SupplementPlanSection client={client} onChanged={invalidate} />

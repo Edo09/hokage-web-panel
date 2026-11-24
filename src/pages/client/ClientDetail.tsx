@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Ellipsis, KeyRound, MessageCircle, UserX } from 'lucide-react';
+import { ChevronLeft, Ellipsis, KeyRound, MessageCircle, ShieldAlert, UserX } from 'lucide-react';
 import { getClient } from '@/services/clients';
+import { isLocked } from '@/lib/access';
 import { qk } from '@/lib/queryClient';
 import { activityLabel, avatarColor, fmtShort } from '@/lib/utils';
 import { useWeightUnit } from '@/hooks/useWeightUnit';
@@ -21,6 +22,7 @@ import { Avatar } from '@/components/shared/Avatar';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ResetPasswordDialog } from '@/components/shared/ResetPasswordDialog';
+import { GrantAccessDialog } from '@/components/shared/GrantAccessDialog';
 import { OverviewTab } from './OverviewTab';
 import { ProgramsTab } from './ProgramsTab';
 import { SeguimientoTab } from './SeguimientoTab';
@@ -43,6 +45,7 @@ export default function ClientDetail() {
   const queryClient = useQueryClient();
   const { unit } = useWeightUnit();
   const [resetOpen, setResetOpen] = useState(false);
+  const [grantOpen, setGrantOpen] = useState(false);
 
   // Keyed by id, so switching clients swaps queries (and shows the skeleton)
   // automatically — no manual reset needed. `null` from getClient = missing.
@@ -125,6 +128,22 @@ export default function ClientDetail() {
                   </span>
                 ))}
               </div>
+              {/* Only once Premium is enforced and the client has no access. */}
+              {isLocked(client.access) && (
+                <div
+                  role="status"
+                  className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2"
+                >
+                  <ShieldAlert className="h-4 w-4 flex-none text-warning" strokeWidth={2} aria-hidden="true" />
+                  <span className="text-sm font-semibold">Sin acceso</span>
+                  <span className="min-w-0 flex-1 basis-[200px] text-[13px] text-muted-foreground">
+                    No ve su programa ni su plan en la app.
+                  </span>
+                  <Button size="sm" onClick={() => setGrantOpen(true)}>
+                    Dar acceso
+                  </Button>
+                </div>
+              )}
             </div>
             <div className="flex w-full items-center gap-1.5 sm:w-auto sm:flex-none">
               {whatsapp && (
@@ -156,6 +175,7 @@ export default function ClientDetail() {
             clientName={client.display_name ?? client.email}
             clientId={client.id}
           />
+          <GrantAccessDialog open={grantOpen} onOpenChange={setGrantOpen} client={client} onGranted={reload} />
 
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList aria-label="Secciones del cliente">
@@ -169,7 +189,7 @@ export default function ClientDetail() {
               <OverviewTab client={client} onGoTab={setTab} onChanged={reload} />
             </TabsContent>
             <TabsContent value="programs">
-              <ProgramsTab client={client} />
+              <ProgramsTab client={client} onChanged={reload} />
             </TabsContent>
             <TabsContent value="tracking">
               <SeguimientoTab client={client} />

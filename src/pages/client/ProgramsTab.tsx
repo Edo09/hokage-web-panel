@@ -52,10 +52,11 @@ import {
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PlanCard, PlanTag, type PlanMenuItem } from '@/components/shared/PlanCard';
 import { AssignDialog } from '@/components/shared/AssignDialog';
+import { RequestBanner } from '@/components/shared/RequestBanner';
 
 /* ---------------- tab ---------------- */
 
-export function ProgramsTab({ client }: { client: ClientWithMeta }) {
+export function ProgramsTab({ client, onChanged }: { client: ClientWithMeta; onChanged: () => void }) {
   const queryClient = useQueryClient();
   const { data: programs, isPending, isError, refetch } = useQuery({
     queryKey: qk.programs(client.id),
@@ -87,6 +88,8 @@ export function ProgramsTab({ client }: { client: ClientWithMeta }) {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: qk.programs(client.id) });
     void queryClient.invalidateQueries({ queryKey: qk.templateAssignments });
+    // Assigning a program closes the client's request (a trigger): read it again.
+    onChanged();
   };
   const closeBuilder = () => {
     setBuilderOpen(false);
@@ -229,6 +232,8 @@ export function ProgramsTab({ client }: { client: ClientWithMeta }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <RequestBanner requests={client.pendingRequests} kind="program" onChanged={onChanged} />
+
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="outline" onClick={() => setTemplatePickerOpen(true)}>
           <LibraryBig /> Usar plantilla
