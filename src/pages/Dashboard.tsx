@@ -5,6 +5,7 @@ import { Activity, AlertCircle, CheckCircle2, Dumbbell, Medal, Plus, Users } fro
 import { getClientTrend, listClientSummaries } from '@/services/clients';
 import { getRecentActivity } from '@/services/tracking';
 import { getRosterActivity } from '@/services/insights';
+import { isActiveClient } from '@/lib/access';
 import { buildAttention, buildPulse, lastDays, weeklyAdherence } from '@/lib/insights';
 import { AttentionList, ConsistencyGrid } from '@/components/dashboard/AttentionPanels';
 import { qk } from '@/lib/queryClient';
@@ -68,10 +69,13 @@ export default function Dashboard() {
 
   const stats = useMemo(() => {
     if (!clients) return null;
-    const active = clients.filter((c) => c.membership?.status === 'active');
+    // «Clientes activos»: the active memberships while Premium is not enforced
+    // (clients with no membership are not counted, as always), access once it is.
+    const active = clients.filter(isActiveClient);
     const paused = clients.filter((c) => c.membership?.status === 'paused');
-    const expiring = active.filter((c) => {
-      if (!c.membership?.expires_at) return false;
+    // Expiring is about the coach's own membership dates, whoever else has access.
+    const expiring = clients.filter((c) => {
+      if (c.membership?.status !== 'active' || !c.membership.expires_at) return false;
       const d = daysDiff(c.membership.expires_at);
       return d >= 0 && d <= 7;
     });

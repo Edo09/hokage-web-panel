@@ -10,17 +10,25 @@
  */
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
+import { renewedUntil, toDateOnly } from '@/lib/memberships';
+import { groupPendingByClient } from '@/lib/requests';
+import { SUBSCRIPTION_COLUMNS } from '@/lib/subscription';
+import { getClientAccess } from '@/services/access';
 import { listNutritionPlansForClient } from '@/services/nutritionPlans';
+import { listPendingRequests, listPendingRequestsFor } from '@/services/requests';
 import { listSupplementPlansForClient } from '@/services/supplementPlans';
 import type {
   Client,
+  ClientAccess,
   ClientSummary,
   ClientWithMeta,
   CoachProfile,
+  ContentRequest,
   Membership,
   MealWithItems,
   NutritionPlanWithDetail,
   RoutineWithExercises,
+  Subscription,
   SupplementPlanWithDetail,
   WorkoutLog,
 } from '../types';
@@ -84,6 +92,17 @@ async function fetchLogsFor(userIds: string[]): Promise<Record<string, WorkoutLo
   return byUser;
 }
 
+/** The store subscriptions (Premium), read-only: one row per client at most.
+ *  A batched fetch like the ones above, not an embed from `profiles`. */
+async function fetchSubscriptions(userIds: string[]): Promise<Record<string, Subscription>> {
+  if (!userIds.length) return {};
+  const { data, error } = await supabase.from('subscriptions').select(SUBSCRIPTION_COLUMNS).in('user_id', userIds);
+  if (error) throw error;
+  const by: Record<string, Subscription> = {};
+  for (const s of (data ?? []) as unknown as Subscription[]) by[s.user_id] = s;
+  return by;
+}
+
 async function fetchMembership(clientId: string): Promise<Membership | null> {
   const { data, error } = await supabase
     .from('memberships')
@@ -101,16 +120,14 @@ function assemble(
   logsByUser: Record<string, WorkoutLog[]>,
   nutritionPlans: NutritionPlanWithDetail[],
   supplementPlans: SupplementPlanWithDetail[],
+  premium: { subscription: Subscription | null; pendingRequests: ContentRequest[]; access: ClientAccess | null },
 ): ClientWithMeta {
   const id = profile.id as string;
   const membershipEmbed = profile.membership as Membership | Membership[] | null;
   return {
     ...(profile as unknown as Client),
     membership: Array.isArray(membershipEmbed) ? (membershipEmbed[0] ?? null) : (membershipEmbed ?? null),
-    // The Premium reads (subscription, requests, access) are added next.
-    subscription: null,
-    pendingRequests: [],
-    access: null,
+    ...premium,
     routines: routinesByUser[id] ?? [],
     meals: mealsByUser[id] ?? [],
     logs: logsByUser[id] ?? [],
@@ -174,7 +191,17 @@ export async function listClientSummaries(): Promise<ClientSummary[]> {
   if (error) throw error;
 
   const ids = (profiles ?? []).map((p) => p.id as string);
-  const [routineFlags, recentLogs] = await Promise.all([fetchRoutineFlags(ids), fetchRecentLogs(ids)]);
+  // Premium (requests, subscriptions, access) rides in the same round trip. A
+  // failed requests or subscriptions read fails the list, like the others; the
+  // access answer never does (see getClientAccess).
+  const [routineFlags, recentLogs, subscriptions, requests, access] = await Promise.all([
+    fetchRoutineFlags(ids),
+    fetchRecentLogs(ids),
+    fetchSubscriptions(ids),
+    listPendingRequests(),
+    getClientAccess(),
+  ]);
+  const pending = groupPendingByClient(requests);
 
   return (profiles ?? []).map((p) => {
     const id = p.id as string;
@@ -183,10 +210,9 @@ export async function listClientSummaries(): Promise<ClientSummary[]> {
     return {
       ...(p as unknown as Client),
       membership: Array.isArray(membershipEmbed) ? (membershipEmbed[0] ?? null) : (membershipEmbed ?? null),
-      // The Premium reads (subscription, requests, access) are added next.
-      subscription: null,
-      pendingRequests: [],
-      access: null,
+      subscription: subscriptions[id] ?? null,
+      pendingRequests: pending.get(id) ?? [],
+      access: access?.get(id) ?? null,
       coachRoutineCount: flags.coach,
       selfRoutineCount: flags.self,
       logs: recentLogs[id] ?? [],
@@ -203,16 +229,23 @@ export async function getClient(id: string): Promise<ClientWithMeta | null> {
   if (error) throw error;
   if (!profile) return null;
 
-  const [routinesByUser, mealsByUser, logsByUser, nutritionPlans, supplementPlans] =
+  const [routinesByUser, mealsByUser, logsByUser, nutritionPlans, supplementPlans, subscriptions, pendingRequests, access] =
     await Promise.all([
       fetchRoutinesFor([id]),
       fetchMealsFor([id]),
       fetchLogsFor([id]),
       listNutritionPlansForClient(id),
       listSupplementPlansForClient(id),
+      fetchSubscriptions([id]),
+      listPendingRequestsFor(id),
+      getClientAccess(),
     ]);
 
-  return assemble(profile, routinesByUser, mealsByUser, logsByUser, nutritionPlans, supplementPlans);
+  return assemble(profile, routinesByUser, mealsByUser, logsByUser, nutritionPlans, supplementPlans, {
+    subscription: subscriptions[id] ?? null,
+    pendingRequests,
+    access: access?.get(id) ?? null,
+  });
 }
 
 export async function getCoachProfile(): Promise<CoachProfile> {
@@ -369,16 +402,9 @@ export async function updateMembership(clientId: string, patch: Partial<Membersh
   if (error) throw error;
 }
 
-const toDateOnly = (d: Date): string => {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-
 export async function renewMembership(clientId: string, days = 30): Promise<Membership> {
   const current = await fetchMembership(clientId);
-  const now = new Date();
-  const base = current?.expires_at && new Date(current.expires_at) > now ? new Date(current.expires_at) : now;
-  const expires_at = toDateOnly(new Date(base.getTime() + days * 86_400_000));
+  const expires_at = toDateOnly(renewedUntil(current, new Date(), days));
 
   const coachId = await currentCoachId();
   const { data, error } = await supabase
