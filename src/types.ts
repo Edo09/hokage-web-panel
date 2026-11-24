@@ -194,6 +194,28 @@ export interface ClientAccess {
   endsAt: string | null;
 }
 
+export type SubscriptionStatus = 'active' | 'cancelled' | 'billing_issue' | 'expired';
+
+/** `subscriptions` row: a client's current store subscription (RevenueCat),
+ *  written only by the revenuecat-webhook and sync-subscription functions; the
+ *  panel only reads it. `access_until` is the end of the paid period or of the
+ *  grace period, and the string 'infinity' for an open-ended grant. */
+export interface Subscription {
+  user_id: string;
+  product_id: string;
+  store: string;
+  environment: 'production' | 'sandbox';
+  status: SubscriptionStatus;
+  is_premium: boolean;
+  will_renew: boolean;
+  started_at: string | null;
+  current_period_started_at: string | null;
+  expires_at: string | null;
+  grace_expires_at: string | null;
+  access_until: string;
+  last_synced_at: string;
+}
+
 /* ---------------- Coach Programs (multi-week periodized training) ----------------
  * Mirrors supabase/migrations/20260717120000_coach_programs.sql. A program is a
  * block: header → days (the split) → exercises (base prescription) + a GLOBAL
