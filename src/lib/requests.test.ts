@@ -1,7 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ContentRequest } from '@/types';
-import { groupPendingByClient, pendingOf, requestDetail, requestWords } from '@/lib/requests';
+import {
+  groupPendingByClient,
+  pendingOf,
+  requestDetail,
+  requestFilter,
+  requestWords,
+  requestsSummary,
+  showRequestChip,
+} from '@/lib/requests';
 
 const req = (over: Partial<ContentRequest> = {}): ContentRequest => ({
   id: 'r1',
@@ -73,5 +81,47 @@ describe('groupPendingByClient', () => {
   it('is empty when nothing is pending', () => {
     assert.equal(groupPendingByClient([]).size, 0);
     assert.equal(groupPendingByClient([req({ status: 'dismissed' })]).size, 0);
+  });
+});
+
+describe('requestFilter', () => {
+  const clients = [
+    { id: 'a', pendingRequests: [req()] },
+    { id: 'b', pendingRequests: [] },
+    { id: 'c', pendingRequests: [req({ user_id: 'c', kind: 'nutrition_plan' })] },
+    { id: 'd', pendingRequests: [req({ user_id: 'd', status: 'fulfilled' })] },
+  ];
+
+  it('«all» keeps everyone, in order', () => {
+    assert.deepEqual(requestFilter(clients, 'all').map((c) => c.id), ['a', 'b', 'c', 'd']);
+  });
+
+  it('«requests» keeps only the clients with a request still pending', () => {
+    assert.deepEqual(requestFilter(clients, 'requests').map((c) => c.id), ['a', 'c']);
+  });
+});
+
+describe('showRequestChip', () => {
+  it('shows the chip while someone has asked, or while its filter is open', () => {
+    assert.equal(showRequestChip(0, 'all'), false, 'nothing to filter: the list looks as it always did');
+    assert.equal(showRequestChip(2, 'all'), true);
+    assert.equal(showRequestChip(0, 'requests'), true, 'the last one was answered: the way back stays');
+    assert.equal(showRequestChip(2, 'requests'), true);
+  });
+});
+
+describe('requestsSummary', () => {
+  it('says what was asked for, once per kind', () => {
+    assert.equal(requestsSummary([req()]), 'Solicitó un programa');
+    assert.equal(requestsSummary([req({ kind: 'nutrition_plan' })]), 'Solicitó un plan de nutrición');
+    assert.equal(
+      requestsSummary([req({ kind: 'nutrition_plan', id: 'r2' }), req(), req({ id: 'r3' })]),
+      'Solicitó un programa y un plan de nutrición',
+    );
+  });
+
+  it('says nothing when nothing is pending', () => {
+    assert.equal(requestsSummary([]), '');
+    assert.equal(requestsSummary([req({ status: 'dismissed' })]), '');
   });
 });

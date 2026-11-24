@@ -49,3 +49,31 @@ export function groupPendingByClient(rows: readonly ContentRequest[]): Map<strin
   }
   return out;
 }
+
+export type RequestFilter = 'all' | 'requests';
+
+/** The clients with a request still pending (the «Solicitud» filter of the
+ *  clients list), or everyone. */
+export function requestFilter<T extends { pendingRequests: readonly ContentRequest[] }>(
+  clients: readonly T[],
+  filter: RequestFilter,
+): T[] {
+  return filter === 'requests' ? clients.filter((c) => pendingOf(c.pendingRequests).length > 0) : [...clients];
+}
+
+/** Whether the clients list shows its filter chips. With nobody waiting there
+ *  is nothing to filter, so the list looks as it always did; the way back
+ *  stays while the filter is open, even after the last request is answered. */
+export function showRequestChip(pendingClients: number, filter: RequestFilter): boolean {
+  return pendingClients > 0 || filter === 'requests';
+}
+
+/** What a client's pending requests ask for, as one phrase («Solicitó un
+ *  programa y un plan de nutrición»); empty when none is pending. */
+export function requestsSummary(requests: readonly ContentRequest[]): string {
+  const kinds = new Set(pendingOf(requests).map((r) => r.kind));
+  const parts: string[] = [];
+  if (kinds.has('program')) parts.push('un programa');
+  if (kinds.has('nutrition_plan')) parts.push('un plan de nutrición');
+  return parts.length > 0 ? `Solicitó ${parts.join(' y ')}` : '';
+}

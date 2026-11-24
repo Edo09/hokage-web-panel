@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ChevronRight, Plus, Search, Users } from 'lucide-react';
+import { AlertCircle, ChevronRight, Inbox, Plus, Search, Users } from 'lucide-react';
 import { listClientSummaries } from '@/services/clients';
+import { isLocked } from '@/lib/access';
+import { requestFilter, showRequestChip, type RequestFilter } from '@/lib/requests';
 import { qk } from '@/lib/queryClient';
+import { grantsAccess } from '@/lib/subscription';
 import { avatarColor, cn, expiryInfo, matchesQuery, relTime } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { NoAccessPill, RequestPill, SubscriptionPill } from '@/components/shared/AccessBadges';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Avatar } from '@/components/shared/Avatar';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -33,10 +38,15 @@ export default function Clients() {
   const [search, setSearch] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const filter: RequestFilter = params.get('filter') === 'requests' ? 'requests' : 'all';
+  const setFilter = (id: RequestFilter) => setParams(id === 'all' ? {} : { filter: id }, { replace: true });
+  const now = new Date();
 
+  const pendingCount = useMemo(() => requestFilter(clients ?? [], 'requests').length, [clients]);
   const rows = useMemo(
-    () => (clients ?? []).filter((c) => matchesQuery(search, c.display_name, c.email)),
-    [clients, search],
+    () => requestFilter((clients ?? []).filter((c) => matchesQuery(search, c.display_name, c.email)), filter),
+    [clients, search, filter],
   );
 
   return (
@@ -59,6 +69,19 @@ export default function Clients() {
         </Button>
       </div>
 
+      {/* Only while someone is waiting for an answer: with nobody, the list is as it always was. */}
+      {clients && clients.length > 0 && showRequestChip(pendingCount, filter) && (
+        <FilterChips
+          aria-label="Filtrar clientes"
+          options={[
+            { id: 'all' as const, label: 'Todos', count: clients.length },
+            { id: 'requests' as const, label: 'Solicitud', count: pendingCount },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      )}
+
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="md:overflow-x-auto">
         <div className="md:min-w-[780px]">
@@ -79,6 +102,8 @@ export default function Clients() {
             // logs arrive date-DESC — newest is [0]
             const last = c.logs[0] ?? null;
             const exp = expiryInfo(c.membership);
+            // No membership, but a store subscription that grants access.
+            const subscribed = !c.membership && c.subscription != null && grantsAccess(c.subscription, now);
             return (
               <button
                 key={c.id}
@@ -91,17 +116,27 @@ export default function Clients() {
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar name={c.display_name ?? c.email} color={avatarColor(c.id)} />
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{c.display_name ?? c.email}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold">{c.display_name ?? c.email}</span>
+                      {c.pendingRequests.length > 0 && <RequestPill requests={c.pendingRequests} />}
+                      {isLocked(c.access) && <NoAccessPill />}
+                    </span>
                     <span className="block truncate text-xs text-faint md:hidden">
                       <span className={TONE_CLASS[exp.tone]}>
-                        {!c.membership ? 'Sin membresía' : !c.membership.expires_at ? 'Sin vencimiento' : exp.label}
+                        {!c.membership
+                          ? subscribed
+                            ? 'Suscripción'
+                            : 'Sin membresía'
+                          : !c.membership.expires_at
+                            ? 'Sin vencimiento'
+                            : exp.label}
                       </span>
                     </span>
                     <span className="hidden truncate text-xs text-faint md:block">{c.email}</span>
                   </span>
                 </span>
                 <span className="flex-none">
-                  <StatusBadge status={c.membership?.status ?? 'none'} />
+                  {subscribed ? <SubscriptionPill className="px-2.5 py-1 text-xs" /> : <StatusBadge status={c.membership?.status ?? 'none'} />}
                 </span>
                 <span className="hidden min-w-0 items-center gap-1.5 md:flex">
                   {coachCount > 0 && (
@@ -143,9 +178,16 @@ export default function Clients() {
           </EmptyState>
         )}
 
-        {!isError && clients && clients.length > 0 && rows.length === 0 && (
-          <EmptyState icon={Search} title="Sin resultados" description={`Nadie coincide con «${search}».`} />
-        )}
+        {!isError && clients && clients.length > 0 && rows.length === 0 &&
+          (filter === 'requests' && !search.trim() ? (
+            <EmptyState icon={Inbox} title="Sin solicitudes" description="Nadie ha pedido un programa ni un plan.">
+              <Button variant="outline" onClick={() => setFilter('all')}>
+                Ver todos
+              </Button>
+            </EmptyState>
+          ) : (
+            <EmptyState icon={Search} title="Sin resultados" description={`Nadie coincide con «${search}».`} />
+          ))}
       </div>
 
       {clients && clients.length > 0 && (
