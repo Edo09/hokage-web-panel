@@ -134,6 +134,8 @@ Once signed in as the coach, `is_coach()` is true and these additive **permissiv
 | `meal_items` | full CRUD on **all** | CRUD **own** — read-only if the parent meal has `assigned_by` |
 | `workout_logs` | read (+ CRUD) on **all** | CRUD **own** |
 | `memberships` | full CRUD on **all** | read **own** only |
+| `subscriptions` | read **all** (written only by the Edge Functions; Premium, see below) | read **own** |
+| `content_requests` | read **all**; update `status`, `resolved_at`, `resolved_by` | read **own** (created only through `request_content()`) |
 
 The client read-only rule is enforced by **restrictive** policies that AND onto the client's self-policies; the coach is explicitly exempt (`is_coach() OR ...`). So the coach can always edit an assigned plan; the client cannot.
 
@@ -267,6 +269,30 @@ await supabase.from("memberships").upsert({
 
 The client's mobile app reads this and shows status + a renewal reminder when it nears/passes `expires_at`.
 
+### Premium: who has access, and the requests
+
+Clients can pay in the app for the right to ask the coach for a program or a nutrition plan. The rule is in the database (the mobile repo's `docs/ADMIN_WEB_DB_CONNECTION.md` §6.7); the panel reads the answer. While `premium_settings.enforced` is false (the state until go-live) the server says `has_access = true` for every client, `being_coached` is the old membership rule, and nobody is locked: «locked» means `enforced && !has_access`, never `source === null`.
+
+```ts
+// One row per client: { client_id, has_access, source, being_coached, access_ends_at }
+const { data: access } = await supabase.rpc("coach_client_access");
+// Answers for the caller; `enforced` says whether the switch is on
+const { data: mine } = await supabase.rpc("get_my_access");
+
+// Pending requests (a client asked for a program or a nutrition plan) and dismissing one
+await supabase.from("content_requests").select("id, user_id, kind, note, created_at").eq("status", "pending");
+await supabase
+  .from("content_requests")
+  .update({ status: "dismissed", resolved_at: new Date().toISOString(), resolved_by: coachId })
+  .eq("id", requestId)
+  .eq("status", "pending");
+
+// The store subscription, read-only
+await supabase.from("subscriptions").select("*").in("user_id", clientIds);
+```
+
+Assigning a program or a nutrition plan to the client closes their pending request on its own (a trigger).
+
 ### Set the coach's own WhatsApp (shown to clients on mobile)
 
 ```ts
@@ -398,6 +424,8 @@ Source of truth: **`supabase/migrations/20260707120000_coaching_platform.sql`** 
 | `assigned_by` | `routines`, `meals` | `null` = self-made; coach's `profiles.id` = coach-assigned (read-only for the client). The app never sets it on `meals`: coach-seeded meals were never built. |
 
 **Membership table** — `public.memberships`: `client_id`, `coach_id`, `plan_name`, `status` (`active`/`expired`/`paused`/`cancelled`), `price`, `currency`, `started_at`, `expires_at`, `notes`.
+
+**Premium** — `public.subscriptions` (one row per client: the current store subscription), `public.content_requests` (`kind` `program` / `nutrition_plan`, `status` `pending` / `fulfilled` / `dismissed`, `note`), the functions `coach_client_access()` and `get_my_access()`, and the notice kind `content_requested` in `coach_notifications`. Source of truth: the mobile repo's `supabase/migrations/20261123120000_premium_access.sql` and `20261123130000_premium_requests_and_locks.sql`.
 
 **Exercise catalog** — `public.exercises`: `id`, `name` (case-insensitively unique), `video_url`, `body_part_id` (→ `bodyparts.id`), `created_at`, `updated_at`. Coach-writable only (`is_coach()`), readable by everyone. `routine_exercises.exercise_id` (→ `exercises.id`, `not null`, `on delete restrict`) replaced the old per-row `name`/`video_url` text columns — those are gone after the cleanup migration ran.
 
