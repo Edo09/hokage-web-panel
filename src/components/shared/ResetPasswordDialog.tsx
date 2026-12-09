@@ -84,7 +84,7 @@ export function ResetPasswordDialog({
             description={
               <>
                 Comparte esta contraseña temporal con {clientName} (WhatsApp). Podrá cambiarla en la app
-                en <span className="font-semibold">Ajustes</span>.
+                en <span className="font-semibold">Configuración</span>.
               </>
             }
             password={tempPassword}

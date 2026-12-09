@@ -305,7 +305,7 @@ export async function getClientTrend(): Promise<number[]> {
  *
  *  Returns the one-time temporary password the coach must hand to the client
  *  (WhatsApp); it is NOT retrievable again. The client signs in with it and
- *  changes it from the app's Ajustes screen.
+ *  changes it from the app's Configuración screen.
  *
  *  `giveAccess` («Dar acceso ahora»): the coach, who adds someone by hand, is
  *  vouching for them, so the account also gets an active membership with no end

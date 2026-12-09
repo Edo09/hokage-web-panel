@@ -38,7 +38,7 @@ supabase secrets set ALLOWED_ORIGINS=https://<panel-domain> --project-ref rzgwkw
 
 The service-role key is provided to functions automatically. Until the functions are deployed and `ALLOWED_ORIGINS` includes this panel's origin, "Añadir cliente" and "Restablecer contraseña" fail. "Restablecer contraseña" also needs that repo's migration `20261107120000_profiles_service_role_read.sql` (without it: `permission denied for table profiles`).
 
-Both functions return a **one-time temporary password** that the panel shows once (copy button) for the coach to share with the client over WhatsApp. The client signs in with it and changes it in the app's **Ajustes → Cambiar contraseña**. No email delivery is involved anywhere in this flow; a client who forgot their password asks the coach, who uses **Restablecer contraseña** on the client's page.
+Both functions return a **one-time temporary password** that the panel shows once (copy button) for the coach to share with the client over WhatsApp. The client signs in with it and changes it in the app's **Configuración → Cambiar contraseña**. No email delivery is involved anywhere in this flow; a client who forgot their password asks the coach, who uses **Restablecer contraseña** on the client's page.
 
 ## Deploy the AI assistants
 
@@ -64,7 +64,7 @@ They use the same `ALLOWED_ORIGINS` secret as the account functions. Details: `d
 - **Ejercicios** (`/exercises`) — exercise catalog CRUD (name, body part, demo video).
 - **Membresías** (`/memberships`) — urgency-sorted table, renew / pause / resume; a client's store subscription shows as a line under their name.
 - **Ajustes** (`/settings`) — coach display name + WhatsApp with a live mobile-app preview.
-- **`/privacidad.html`** — static public privacy policy (`public/privacidad.html`) linked from the app's Ajustes and the store listings. Fill in its `[BRACKETED]` fields before publishing.
+- **`/privacidad.html`** — static public privacy policy (`public/privacidad.html`) linked from the app's Configuración and the store listings. Fill in its `[BRACKETED]` fields before publishing.
 
 ## Premium (subscriptions)
 
