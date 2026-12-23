@@ -4,6 +4,7 @@ import {
   CreditCard,
   Dumbbell,
   LayoutGrid,
+  ReceiptText,
   SlidersHorizontal,
   Users,
   type LucideIcon,
@@ -27,6 +28,7 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { to: '/exercises', label: 'Ejercicios', icon: Dumbbell },
   { to: '/memberships', label: 'Membresías', icon: CreditCard },
+  { to: '/payments', label: 'Historial de pagos', icon: ReceiptText },
   { to: '/settings', label: 'Ajustes', icon: SlidersHorizontal },
 ];
 

@@ -43,4 +43,8 @@ export const qk = {
   clientNote: (clientId: string) => ['client-note', clientId] as const,
   coachNotifications: ['coach-notifications'] as const,
   appSounds: ['app-sounds'] as const,
+  /** Every payments history (the prefix of `paymentLog`). */
+  paymentLogs: ['payment-log'] as const,
+  paymentLog: (clientId: string | null, filter: string) => ['payment-log', clientId, filter] as const,
+  premiumEnforced: ['premium-enforced'] as const,
 };

@@ -28,3 +28,9 @@ export async function getClientAccess(): Promise<Map<string, ClientAccess> | nul
     return null;
   }
 }
+
+/** Whether Premium is enforced (the switch); null when the server cannot be asked. */
+export async function getPremiumEnforced(): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc('get_my_access');
+  return error ? null : parseEnforced(data);
+}

@@ -66,6 +66,7 @@ export default function ClientDetail() {
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: qk.client(id ?? '') });
     void queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
+    void queryClient.invalidateQueries({ queryKey: qk.paymentLogs });
   };
 
   if (client === null) {

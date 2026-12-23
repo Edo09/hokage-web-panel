@@ -58,23 +58,24 @@ They use the same `ALLOWED_ORIGINS` secret as the account functions. Details: `d
 - **Login** (`/login`) — branded, coach-only, real Supabase Auth.
 - **Panel** (`/`) — KPI tiles, clients trend, workouts/week, recent activity, expiring-soon list, quick actions. «Hoy necesita tu atención» starts with the clients who asked for a program or a nutrition plan.
 - **Clientes** (`/clients`) — searchable table (a «Solicitud» pill and filter while a client waits for a program or a plan), add-client modal (`create-client`, with «Dar acceso ahora»).
-- **Cliente** (`/clients/:id?tab=…`) — header (with **Restablecer contraseña**) + tabs: Resumen, Programas (assign/build multi-week programs), Seguimiento (logged sets + completions), Nutrición (nutrition + supplement plans, calorie goal, the plan's meals the client registers, with photos), Progreso, Membresía (also the client's store subscription, read-only). Programas and Nutrición show the client's pending request with «Descartar»; the header shows «Sin acceso» with «Dar acceso» when Premium is enforced and the client has none.
+- **Cliente** (`/clients/:id?tab=…`) — header (with **Restablecer contraseña**) + tabs: Resumen, Programas (assign/build multi-week programs), Seguimiento (logged sets + completions), Nutrición (nutrition + supplement plans, calorie goal, the plan's meals the client registers, with photos), Progreso, Membresía (also the client's store subscription, read-only, and their payments history). Programas and Nutrición show the client's pending request with «Descartar»; the header shows «Sin acceso» with «Dar acceso» when Premium is enforced and the client has none.
 - **Programas** (`/programs`) — program template library: builder with live mobile preview and an AI assistant that drafts or edits a program from a prompt (`generate-program`), assign, PDF export, archive.
 - **Nutrición** (`/nutrition`) — nutrition and supplement plan templates, same pattern as Programas; the nutrition builder has the same AI assistant, drafting or editing a plan from a prompt (`generate-nutrition-plan`).
 - **Ejercicios** (`/exercises`) — exercise catalog CRUD (name, body part, demo video).
 - **Membresías** (`/memberships`) — urgency-sorted table, renew / pause / resume; a client's store subscription shows as a line under their name.
+- **Historial de pagos** (`/payments`) — read-only list by day of everything around Premium: purchases, renewals, cancellations, refunds, failed charges, membership changes, Premium turning on or off, and the switch; filters by kind (`?filter=`).
 - **Ajustes** (`/settings`) — coach display name + WhatsApp with a live mobile-app preview.
 - **`/privacidad.html`** — static public privacy policy (`public/privacidad.html`) linked from the app's Configuración and the store listings. Fill in its `[BRACKETED]` fields before publishing.
 
 ## Premium (subscriptions)
 
-Clients can pay in the app (RevenueCat) for the right to ask the coach for a program or a nutrition plan and to use what is assigned. The rule and its switch (`premium_settings.enforced`, off until go-live) live in the mobile app repo (`docs/ADMIN_WEB_DB_CONNECTION.md` §6.7); this panel only reads the answer and words it. Nothing here needs a migration or a function deploy.
+Clients can pay in the app (RevenueCat) for the right to ask the coach for a program or a nutrition plan and to use what is assigned. The rule and its switch (`premium_settings.enforced`, off until go-live) live in the mobile app repo (`docs/ADMIN_WEB_DB_CONNECTION.md` §6.7); this panel only reads the answer and words it. Nothing here needs a function deploy; the payments history needs that repo's migration `20261223120000_premium_log.sql`, applied before this version is deployed (without it the page says it could not load, and the rest works).
 
-- **Reads:** `rpc('coach_client_access')` (one row per client: access, source, being coached) and `rpc('get_my_access')` (its `enforced` says whether the switch is on), the `subscriptions` table (read-only), the pending `content_requests`, and the `content_requested` notices in the bell.
+- **Reads:** `rpc('coach_client_access')` (one row per client: access, source, being coached) and `rpc('get_my_access')` (its `enforced` says whether the switch is on), the `subscriptions` table (read-only), the payments history `premium_log` (read-only for everyone), the pending `content_requests`, and the `content_requested` notices in the bell.
 - **Writes:** dismissing a request updates `content_requests` (`status`, `resolved_at`, `resolved_by`); «Dar acceso» renews the membership 30 days; «Dar acceso ahora» writes an active membership with no end date after `create-client`.
 - **Switch off (today):** nobody is locked. The server answers `has_access = true` for everyone, so «Sin acceso» never shows, «Clientes activos» still counts active memberships and the attention rules are the old ones. A request or a subscription shows when it exists.
 - **Switch on:** «Sin acceso» shows for a client with no current membership or subscription, «Clientes activos» counts the clients with access, and the training chase follows the server's `being_coached`.
-- **Code:** the rules are `src/lib/access.ts`, `subscription.ts`, `requests.ts` and `memberships.ts` (tested by `npm test`); the reads are in `src/services/{access,requests,clients}.ts`.
+- **Code:** the rules are `src/lib/access.ts`, `subscription.ts`, `requests.ts`, `memberships.ts` and `payment-log.ts` (tested by `npm test`); the reads are in `src/services/{access,requests,clients,payment-log}.ts`.
 
 ## Visual style
 
@@ -89,7 +90,7 @@ Auth: `src/hooks/useAuth.tsx` wraps `supabase.auth` + a `role === 'coach'` guard
 ## Known gaps
 
 - Body measurements (weight/composition trend) aren't surfaced in Progreso yet.
-- Payments, push notifications, announcements and client check-ins are out of scope for now (see `docs/COACH-ADMIN-PANEL-PRD.md`).
+- Taking payments, push notifications, announcements and client check-ins are out of scope for now (see `docs/COACH-ADMIN-PANEL-PRD.md`).
 
 ## Structure
 

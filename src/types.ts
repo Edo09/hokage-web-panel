@@ -649,6 +649,57 @@ export interface ClientSummary extends Client {
   logs: { date: string; routine_name: string }[];
 }
 
+/* ---------------- The payments history ----------------
+ * Mirrors supabase/migrations/20261223120000_premium_log.sql in the mobile app
+ * repo. The database writes it and nobody edits it; the panel reads it and
+ * words it (lib/payment-log.ts) from `kind` + `data`. */
+export type PremiumLogKind =
+  // the store (RevenueCat)
+  | 'purchase'
+  | 'renewal'
+  | 'one_time_purchase'
+  | 'cancellation'
+  | 'uncancellation'
+  | 'refund'
+  | 'refund_reversed'
+  | 'billing_issue'
+  | 'expiration'
+  | 'product_change'
+  | 'paused'
+  | 'extended'
+  | 'transfer'
+  | 'temporary_grant'
+  | 'store_other'
+  // the coach's memberships
+  | 'membership_created'
+  | 'membership_renewed'
+  | 'membership_updated'
+  | 'membership_paused'
+  | 'membership_resumed'
+  | 'membership_cancelled'
+  | 'membership_ended'
+  | 'membership_deleted'
+  // the client's access
+  | 'premium_on'
+  | 'premium_off'
+  // the switch
+  | 'enforcement_on'
+  | 'enforcement_off';
+
+export interface PremiumLogEntry {
+  id: number;
+  /** When it happened (the store's own time for its events). */
+  at: string;
+  /** null = the switch (everyone), or a purchase that belongs to no account.
+   *  Not a foreign key: the client may be gone. */
+  client_id: string | null;
+  /** The name as it was then; erased with the account. */
+  client_name: string | null;
+  kind: PremiumLogKind;
+  /** What is in it depends on the kind; the wording reads it with care. */
+  data: Record<string, unknown>;
+}
+
 /* ---------------- Coach notices (the bell) ----------------
  * Mirrors supabase/migrations/20261024130000_coach_notifications.sql in the
  * mobile app repo. The database writes them; the panel reads them, marks them

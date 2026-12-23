@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SubscriptionCard } from '@/components/shared/SubscriptionDetails';
+import { PaymentLog, PremiumOffNote } from '@/components/shared/PaymentLog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -138,6 +139,16 @@ export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; o
       </Card>
 
       {client.subscription && <SubscriptionCard subscription={client.subscription} />}
+
+      <Card className="overflow-hidden">
+        <CardHeader>
+          <CardTitle>Historial de pagos</CardTitle>
+          <PremiumOffNote />
+        </CardHeader>
+        <div className="border-t border-border">
+          <PaymentLog clientId={client.id} pageSize={10} />
+        </div>
+      </Card>
 
       <Dialog open={editing} onOpenChange={setEditing}>
         <DialogContent>

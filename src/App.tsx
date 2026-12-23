@@ -11,6 +11,7 @@ import Exercises from '@/pages/Exercises';
 import Programs from '@/pages/Programs';
 import Nutrition from '@/pages/Nutrition';
 import Memberships from '@/pages/Memberships';
+import Payments from '@/pages/Payments';
 import Settings from '@/pages/Settings';
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/nutrition" element={<Nutrition />} />
           <Route path="/exercises" element={<Exercises />} />
           <Route path="/memberships" element={<Memberships />} />
+          <Route path="/payments" element={<Payments />} />
           <Route path="/settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

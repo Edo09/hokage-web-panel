@@ -14,6 +14,7 @@ const TITLES: [prefix: string, title: string][] = [
   ['/nutrition', 'Nutrición'],
   ['/exercises', 'Ejercicios'],
   ['/memberships', 'Membresías'],
+  ['/payments', 'Historial de pagos'],
   ['/settings', 'Ajustes'],
   ['/', 'Panel'],
 ];
