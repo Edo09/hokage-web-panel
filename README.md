@@ -65,7 +65,7 @@ They use the same `ALLOWED_ORIGINS` secret as the account functions. Details: `d
 - **Membresías** (`/memberships`) — urgency-sorted table, renew / pause / resume; a client's store subscription shows as a line under their name.
 - **Historial de pagos** (`/payments`) — read-only list by day of everything around Premium: purchases, renewals, cancellations, refunds, failed charges, membership changes, Premium turning on or off, and the switch; filters by kind (`?filter=`).
 - **Ajustes** (`/settings`) — coach display name + WhatsApp with a live mobile-app preview.
-- **`/privacidad.html`** — static public privacy policy (`public/privacidad.html`) linked from the app's Configuración and the store listings. Fill in its `[BRACKETED]` fields before publishing.
+- **`/privacidad.html`** — static public privacy policy (`public/privacidad.html`) linked from the app's Configuración and the store listings; `#eliminar-cuenta` says how to delete an account. Fill in its `[BRACKETED]` fields before publishing, and change it when the app collects or shares something new. Two sentences rest on Google's Gemini API terms: that Google may use what Gemini receives (true of the free API, so drop it on a paid plan) and the minimum age of 18 (the terms do not allow apps for younger people).
 
 ## Premium (subscriptions)
 
