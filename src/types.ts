@@ -379,6 +379,8 @@ export interface ProgramExerciseContext {
   exercise: { name: string; body_part?: { name: string } | null } | null;
   program_day: {
     label: string | null;
+    weekday: string | null;
+    day_index: number;
     program: { id: string; name: string } | null;
   } | null;
 }

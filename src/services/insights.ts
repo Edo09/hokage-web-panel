@@ -44,7 +44,7 @@ export interface RosterActivity {
 /** PostgREST caps a response at 1000 rows — page until a short page. The pages
  *  need an order with no ties (hence the `id` after each date): among rows of
  *  the same day the server may answer in any order, a different one per page. */
-async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
+export async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const size = 1000;
   const out: T[] = [];
   for (let from = 0; ; from += size) {

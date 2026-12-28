@@ -9,6 +9,7 @@
  * 20260717130000_program_exercise_completions.sql.
  */
 import { supabase } from '@/lib/supabaseClient';
+import { fetchAll } from '@/services/insights';
 import type {
   ActivityItem,
   BodyMeasurement,
@@ -18,37 +19,42 @@ import type {
 } from '@/types';
 
 const PROGRAM_EXERCISE_CONTEXT =
-  'program_exercise:program_exercises(id, sets, rep_min, rep_max, is_unilateral, rir_min, rir_max, load_pct_1rm, custom_name, exercise:exercises(name, body_part:bodyparts(name)), program_day:program_days(label, program:programs(id, name)))';
+  'program_exercise:program_exercises(id, sets, rep_min, rep_max, is_unilateral, rir_min, rir_max, load_pct_1rm, custom_name, exercise:exercises(name, body_part:bodyparts(name)), program_day:program_days(label, weekday, day_index, program:programs(id, name)))';
 
 /** Live prescription name first; a log detached from a removed prescription
  *  falls back to the name it was stamped with when logged. */
 const exerciseNameOf = (pe: ProgramExerciseContext | null, snapshot: string | null): string =>
   pe?.exercise?.name ?? pe?.custom_name ?? snapshot ?? 'un ejercicio';
 
-/** All of a client's logged sets, newest first, with prescription context. */
-export async function getClientSetLogs(clientId: string): Promise<SetLogWithContext[]> {
-  const { data, error } = await supabase
-    .from('workout_set_logs')
-    .select(`*, ${PROGRAM_EXERCISE_CONTEXT}`)
-    .eq('user_id', clientId)
-    .order('date', { ascending: false })
-    .order('set_index', { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as unknown as SetLogWithContext[];
-}
+/** All of a client's logged sets, newest day first, with prescription context.
+ *  The sets of one day that share a number (the first of each exercise) come in
+ *  the order they were done, so the exercises do too. */
+export const getClientSetLogs = (clientId: string): Promise<SetLogWithContext[]> =>
+  fetchAll<SetLogWithContext>((from, to) =>
+    supabase
+      .from('workout_set_logs')
+      .select(`*, ${PROGRAM_EXERCISE_CONTEXT}`)
+      .eq('user_id', clientId)
+      .order('date', { ascending: false })
+      .order('set_index', { ascending: true })
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(from, to),
+  );
 
 /** All of a client's exercise-done checks, newest first, with prescription
  *  context. Independent of set logs — a client can mark a day done without
  *  entering any weight/reps. */
-export async function getClientCompletions(clientId: string): Promise<ExerciseCompletionWithContext[]> {
-  const { data, error } = await supabase
-    .from('program_exercise_completions')
-    .select(`*, ${PROGRAM_EXERCISE_CONTEXT}`)
-    .eq('user_id', clientId)
-    .order('completed_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as unknown as ExerciseCompletionWithContext[];
-}
+export const getClientCompletions = (clientId: string): Promise<ExerciseCompletionWithContext[]> =>
+  fetchAll<ExerciseCompletionWithContext>((from, to) =>
+    supabase
+      .from('program_exercise_completions')
+      .select(`*, ${PROGRAM_EXERCISE_CONTEXT}`)
+      .eq('user_id', clientId)
+      .order('completed_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  );
 
 /** A client's body measurements, oldest first (chart order). RLS: "coach
  *  reads all measurements" (20260717140000_body_measurements_coach_read.sql). */

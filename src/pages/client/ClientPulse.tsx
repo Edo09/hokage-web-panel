@@ -10,6 +10,7 @@ import type { ClientWithMeta, SetLogWithContext } from '@/types';
 import { listProgramsForClient } from '@/services/programs';
 import { getClientCompletions, getClientMeasurements, getClientSetLogs, getClientSupplementDays } from '@/services/tracking';
 import { keyDaysAgo, toKey } from '@/services/insights';
+import { trainingDays } from '@/lib/training-days';
 import { qk } from '@/lib/queryClient';
 import { cn, fmtShort } from '@/lib/utils';
 import { formatWeight, kgToDisplay } from '@/lib/weightUnit';
@@ -49,13 +50,10 @@ export function ClientPulse({ client, onGoTab }: { client: ClientWithMeta; onGoT
 
   const program = programs.data?.find((p) => p.status === 'active') ?? null;
 
-  /** Every day with program or legacy training activity. */
+  /** Every day with program or legacy training activity, as Progreso counts them. */
   const activeDays = useMemo(() => {
-    const s = new Set<string>();
-    for (const l of setLogs.data ?? []) s.add(l.date.slice(0, 10));
-    for (const c of completions.data ?? []) s.add(toKey(new Date(c.completed_at)));
-    for (const l of client.logs) s.add(l.date.slice(0, 10));
-    return s;
+    const records = { completions: completions.data ?? [], setLogs: setLogs.data ?? [], workoutLogs: client.logs };
+    return new Set(trainingDays(records).map((d) => d.day));
   }, [setLogs.data, completions.data, client.logs]);
 
   const loading = programs.isPending || setLogs.isPending || completions.isPending;
