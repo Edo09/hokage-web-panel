@@ -52,7 +52,10 @@ export function AddClientDialog({
 
   const handleOpenChange = (o: boolean) => {
     onOpenChange(o);
-    if (!o) reset();
+    if (o) return;
+    // However it is closed (Listo, the X, Escape), the account exists: the list must show it.
+    if (tempPassword !== null) onCreated();
+    reset();
   };
 
   const submit = async () => {
@@ -74,7 +77,6 @@ export function AddClientDialog({
 
   const done = () => {
     handleOpenChange(false);
-    onCreated();
     toast.success('Cliente añadido a la lista');
   };
 

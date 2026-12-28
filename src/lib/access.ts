@@ -1,7 +1,8 @@
 /**
  * Premium access, as the panel reads it. The server holds the rule
  * (coach_client_access(), supabase/migrations/20261123120000_premium_access.sql
- * in the mobile app repo); this only reads the answer, and keeps one promise:
+ * and 20261228150000_premium_late_renewals.sql in the mobile app repo); this
+ * only reads the answer, and keeps one promise:
  * while the switch is off (premium_settings.enforced = false) nothing looks or
  * counts differently. In that state the server says has_access = true for every
  * client, `source` is still the real one (null when a client has neither a
@@ -76,7 +77,7 @@ export function accessSummary(a: Access): AccessSummary | null {
 }
 
 /** The words for the Membresía tab's access line. */
-export function describeAccess(s: AccessSummary): { title: string; detail: string; tone: 'ok' | 'locked' } {
+export function describeAccess(s: AccessSummary, now: Date): { title: string; detail: string; tone: 'ok' | 'locked' } {
   if (s.kind === 'locked') {
     // The client page's header already says what they miss; this says why.
     return { title: 'Sin acceso', detail: 'Sin membresía vigente ni suscripción activa. Su historial sigue ahí.', tone: 'locked' };
@@ -85,8 +86,13 @@ export function describeAccess(s: AccessSummary): { title: string; detail: strin
   // `endsAt` is the first moment without access, which for a membership is the
   // start of the day after its last day (the server's coach_day_end): name the
   // day of the last moment WITH access, so the line agrees with the membership
-  // card. An end that cannot be read is left out.
+  // card. An end that cannot be read is left out. One that has passed, with
+  // access still there, is a renewal the store has not confirmed yet.
   const end = s.endsAt ? Date.parse(s.endsAt) : NaN;
-  const until = Number.isNaN(end) ? 'sin fecha de fin' : `hasta el ${fmtDate(new Date(end - 1))}`;
+  const until = Number.isNaN(end)
+    ? 'sin fecha de fin'
+    : s.source === 'subscription' && end <= now.getTime()
+      ? 'la tienda aún no confirma la renovación'
+      : `hasta el ${fmtDate(new Date(end - 1))}`;
   return { title: 'Con acceso', detail: `${source} · ${until}`, tone: 'ok' };
 }

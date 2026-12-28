@@ -81,7 +81,19 @@ describe('subscriptionView', () => {
     assert.equal(v.hint, null);
   });
 
-  it('a row stored as active whose access ended reads expired, not a renewal that is not coming', () => {
+  it('a renewal that is late still reads active, with no date that has passed, and says what is awaited', () => {
+    const late = { expires_at: '2026-11-24T12:00:00Z', access_until: '2026-11-24T12:00:00Z' };
+    const v = subscriptionView(sub(late), NOW);
+    assert.equal(v.status, 'active');
+    assert.equal(v.statusLabel, 'Activa');
+    assert.equal(v.tone, 'success');
+    assert.equal(v.grantsAccess, true);
+    assert.equal(v.dateLabel, 'Debía renovarse el 24 nov 2026');
+    assert.equal(v.hint, 'La tienda aún no confirma la renovación.');
+    assert.equal(subscriptionLine(v), 'Suscripción · Activa · App Store · Debía renovarse el 24 nov 2026');
+  });
+
+  it('a row stored as active whose renewal never came reads expired', () => {
     const v = subscriptionView(sub({ access_until: '2026-11-20T12:00:00Z' }), NOW);
     assert.equal(v.status, 'expired');
     assert.equal(v.statusLabel, 'Vencida');
@@ -136,9 +148,22 @@ describe('grantsAccess', () => {
   it('needs is_premium and an end after now', () => {
     assert.equal(grantsAccess(sub(), NOW), true);
     assert.equal(grantsAccess(sub({ is_premium: false }), NOW), false);
-    assert.equal(grantsAccess(sub({ access_until: NOW.toISOString() }), NOW), false, 'ending this very moment is over');
+    assert.equal(grantsAccess(sub({ will_renew: false, access_until: NOW.toISOString() }), NOW), false, 'ending this very moment is over');
     assert.equal(grantsAccess(sub({ access_until: '2026-11-24T16:00:01Z' }), NOW), true);
     assert.equal(grantsAccess(sub({ access_until: 'infinity' }), NOW), true);
+  });
+
+  it('counts one that is set to renew for 72 hours past its end, as the server does', () => {
+    const ended = (hours: number, over: Partial<Subscription> = {}) =>
+      grantsAccess(sub({ access_until: new Date(NOW.getTime() - hours * 3_600_000).toISOString(), ...over }), NOW);
+    assert.equal(ended(0), true);
+    assert.equal(ended(71.9), true);
+    assert.equal(ended(72), false);
+    assert.equal(ended(1, { status: 'cancelled', will_renew: false }), false, 'cancelled');
+    assert.equal(ended(1, { status: 'billing_issue', will_renew: false }), false, 'a failed charge');
+    assert.equal(ended(1, { status: 'cancelled' }), false, 'the status alone is enough');
+    assert.equal(ended(1, { will_renew: false }), false, 'and so is not renewing');
+    assert.equal(ended(1, { is_premium: false }), false, 'revoked');
   });
 });
 

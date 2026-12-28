@@ -190,7 +190,7 @@ export function MembershipTab({ client, onChanged }: { client: ClientWithMeta; o
 function AccessLine({ access }: { access: ClientAccess | null }) {
   const summary = accessSummary(access);
   if (!summary) return null;
-  const a = describeAccess(summary);
+  const a = describeAccess(summary, new Date());
   const locked = a.tone === 'locked';
   const Icon = locked ? ShieldAlert : ShieldCheck;
   return (

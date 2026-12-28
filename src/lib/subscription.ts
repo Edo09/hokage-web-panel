@@ -1,9 +1,10 @@
 /**
  * The store subscription as the coach reads it (read-only): what to call its
  * state, its store, and when it renews or ends. The rule for access itself is
- * the server's (subscriptions.is_premium and access_until in the future); this
- * only words it, and never trusts the stored status over the clock: a row that
- * says «active» after its end date reads «Vencida».
+ * the server's (premium_source_for: is_premium and access_until in the future,
+ * or up to 72 hours past for one that is set to renew); this only words it, and
+ * never trusts the stored status over the clock: a row that still says
+ * «active» once those hours are over reads «Vencida».
  */
 import type { Subscription, SubscriptionStatus } from '@/types';
 import { fmtDate } from '@/lib/utils';
@@ -21,12 +22,17 @@ const time = (iso: string | null): number | null => {
   return Number.isNaN(t) ? null : t;
 };
 
-/** The server's rule: premium, and the end of access still ahead. */
+/** The store can confirm a renewal minutes or hours after its date: the server
+ *  goes on counting a subscription that is set to renew for this long. */
+const RENEWAL_WAIT_MS = 72 * 3_600_000;
+
+/** The server's rule: premium, and the end of access still ahead, or a renewal that is only late. */
 export function grantsAccess(s: Subscription, now: Date): boolean {
   if (!s.is_premium) return false;
   if (s.access_until === OPEN_ENDED) return true;
   const end = time(s.access_until);
-  return end != null && end > now.getTime();
+  const renews = s.status === 'active' && s.will_renew;
+  return end != null && now.getTime() < end + (renews ? RENEWAL_WAIT_MS : 0);
 }
 
 /** When a subscription that no longer grants access ended. A revoked one
@@ -72,7 +78,7 @@ export interface SubscriptionView {
   /** The product id as stored (the store's own, never mapped to a plan name). */
   product: string;
   sandbox: boolean;
-  /** «Se renueva el …», «Termina el …», «Terminó el …», «Sin vencimiento»; null when there is no date. */
+  /** «Se renueva el …», «Debía renovarse el …», «Termina el …», «Terminó el …», «Sin vencimiento»; null when there is no date. */
   dateLabel: string | null;
   hint: string | null;
 }
@@ -93,19 +99,25 @@ const TONE: Record<SubscriptionStatus, SubscriptionTone> = {
   expired: 'muted',
 };
 
-function dateLabel(s: Subscription, status: SubscriptionStatus): string | null {
+function dateLabel(s: Subscription, status: SubscriptionStatus, now: Date): string | null {
   if (status === 'expired') {
     const t = endedAt(s);
     return t == null ? null : `Terminó el ${fmtDate(new Date(t))}`;
   }
   if (s.access_until === OPEN_ENDED) return 'Sin vencimiento';
-  if (status === 'active') return time(s.expires_at) == null ? null : `Se renueva el ${fmtDate(s.expires_at)}`;
+  if (status === 'active') {
+    const renews = time(s.expires_at);
+    if (renews == null) return null;
+    return `${renews > now.getTime() ? 'Se renueva' : 'Debía renovarse'} el ${fmtDate(s.expires_at)}`;
+  }
   return `Termina el ${fmtDate(s.access_until)}`;
 }
 
 export function subscriptionView(s: Subscription, now: Date): SubscriptionView {
   const grants = grantsAccess(s, now);
   const status: SubscriptionStatus = grants ? s.status : 'expired';
+  const end = time(s.access_until);
+  const late = status === 'active' && end != null && end <= now.getTime();
   return {
     status,
     statusLabel: LABEL[status],
@@ -114,8 +126,9 @@ export function subscriptionView(s: Subscription, now: Date): SubscriptionView {
     storeLabel: storeLabel(s.store),
     product: s.product_id,
     sandbox: s.environment === 'sandbox',
-    dateLabel: dateLabel(s, status),
-    hint: status === 'billing_issue' ? 'La tienda no pudo cobrar.' : null,
+    dateLabel: dateLabel(s, status, now),
+    hint:
+      status === 'billing_issue' ? 'La tienda no pudo cobrar.' : late ? 'La tienda aún no confirma la renovación.' : null,
   };
 }
 

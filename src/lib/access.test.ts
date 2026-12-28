@@ -197,8 +197,10 @@ describe('accessSummary', () => {
 });
 
 describe('describeAccess', () => {
+  const NOW = new Date('2026-11-24T16:00:00Z');
+
   it('a locked client: says why (the header already says what they miss), and that history is still there', () => {
-    assert.deepEqual(describeAccess({ kind: 'locked' }), {
+    assert.deepEqual(describeAccess({ kind: 'locked' }, NOW), {
       title: 'Sin acceso',
       detail: 'Sin membresía vigente ni suscripción activa. Su historial sigue ahí.',
       tone: 'locked',
@@ -206,15 +208,26 @@ describe('describeAccess', () => {
   });
 
   it('access from a subscription says until when', () => {
-    assert.deepEqual(describeAccess({ kind: 'granted', source: 'subscription', endsAt: '2026-12-12T12:00:00+00:00' }), {
+    assert.deepEqual(describeAccess({ kind: 'granted', source: 'subscription', endsAt: '2026-12-12T12:00:00+00:00' }, NOW), {
       title: 'Con acceso',
       detail: 'Por su suscripción · hasta el 12 dic 2026',
       tone: 'ok',
     });
   });
 
+  it('a subscription whose renewal is late: access, and no «hasta el» with a date that has passed', () => {
+    const now = new Date('2026-12-12T15:00:00Z');
+    const late = { kind: 'granted', source: 'subscription', endsAt: '2026-12-12T12:00:00+00:00' } as const;
+    assert.deepEqual(describeAccess(late, now), {
+      title: 'Con acceso',
+      detail: 'Por su suscripción · la tienda aún no confirma la renovación',
+      tone: 'ok',
+    });
+    assert.equal(describeAccess(late, new Date('2026-12-12T11:59:59Z')).detail, 'Por su suscripción · hasta el 12 dic 2026');
+  });
+
   it('access from a membership with no end date says so', () => {
-    assert.deepEqual(describeAccess({ kind: 'granted', source: 'membership', endsAt: null }), {
+    assert.deepEqual(describeAccess({ kind: 'granted', source: 'membership', endsAt: null }, NOW), {
       title: 'Con acceso',
       detail: 'Por su membresía · sin fecha de fin',
       tone: 'ok',
@@ -226,11 +239,11 @@ describe('describeAccess', () => {
     // calendar (Santo Domingo, which is the coach's browser): the membership
     // card says 10 dic, so this line must too.
     const endsAt = new Date(2026, 11, 11, 0, 0, 0).toISOString();
-    assert.equal(describeAccess({ kind: 'granted', source: 'membership', endsAt }).detail, 'Por su membresía · hasta el 10 dic 2026');
+    assert.equal(describeAccess({ kind: 'granted', source: 'membership', endsAt }, NOW).detail, 'Por su membresía · hasta el 10 dic 2026');
   });
 
   it('an end it cannot read is left out, never printed as NaN', () => {
-    const d = describeAccess({ kind: 'granted', source: 'subscription', endsAt: 'soon' });
+    const d = describeAccess({ kind: 'granted', source: 'subscription', endsAt: 'soon' }, NOW);
     assert.equal(d.detail, 'Por su suscripción · sin fecha de fin');
   });
 });
