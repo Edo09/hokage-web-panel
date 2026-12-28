@@ -2,16 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RosterActivity } from '@/services/insights';
 import {
-  activeClientsPerWeek,
   coachDay,
+  countPerWeek,
   lastActivity,
   lastActivityLabel,
+  lastWeeks,
   planOf,
-  trendWeeks,
   type NewestRecords,
 } from '@/lib/client-activity';
-
-// The calendar used here: 2026-12-21 and 2026-12-28 are Mondays.
 
 const roster = (over: Partial<RosterActivity> = {}): RosterActivity => ({
   programs: [],
@@ -153,35 +151,38 @@ describe('planOf: what the client has now', () => {
   });
 });
 
-describe('trendWeeks: the Mondays of the last twelve weeks, oldest first', () => {
-  it('ends with the current week and goes eleven back', () => {
-    assert.deepEqual(trendWeeks('2026-12-30'), [
-      '2026-10-12',
-      '2026-10-19',
-      '2026-10-26',
-      '2026-11-02',
-      '2026-11-09',
-      '2026-11-16',
-      '2026-11-23',
-      '2026-11-30',
-      '2026-12-07',
-      '2026-12-14',
-      '2026-12-21',
-      '2026-12-28',
+describe('lastWeeks: seven days each, the last one ending today', () => {
+  it('gives the first day of each, oldest first', () => {
+    assert.deepEqual(lastWeeks('2026-12-30', 12), [
+      '2026-10-08',
+      '2026-10-15',
+      '2026-10-22',
+      '2026-10-29',
+      '2026-11-05',
+      '2026-11-12',
+      '2026-11-19',
+      '2026-11-26',
+      '2026-12-03',
+      '2026-12-10',
+      '2026-12-17',
+      '2026-12-24',
     ]);
   });
 
-  it('a week runs from Monday to Sunday', () => {
-    assert.equal(trendWeeks('2026-12-28').at(-1), '2026-12-28');
-    assert.equal(trendWeeks('2026-12-27').at(-1), '2026-12-21');
+  it('does not start over on Mondays', () => {
+    assert.deepEqual(lastWeeks('2026-12-27', 2), ['2026-12-14', '2026-12-21']); // a Sunday
+    assert.deepEqual(lastWeeks('2026-12-28', 2), ['2026-12-15', '2026-12-22']); // the Monday after it
   });
 });
 
-describe('activeClientsPerWeek', () => {
-  const WEEKS = trendWeeks('2026-12-30');
-  const count = (rows: Partial<RosterActivity>, clients = ['a', 'b', 'c']) => activeClientsPerWeek(roster(rows), clients, WEEKS);
-  /** Twelve zeros, but for the weeks given (0 = the current one, 1 = the one before…). */
-  const only = (weeks: Record<number, number>) => Array.from({ length: 12 }, (_, i) => weeks[11 - i] ?? 0);
+// For both charts: the last week is 24 to 30 December, the one before it 17 to 23.
+const WEEKS = lastWeeks('2026-12-30', 12);
+const CLIENTS = ['a', 'b', 'c'];
+/** Twelve zeros, but for the weeks given (0 = the last one, 1 = the one before…). */
+const only = (weeks: Record<number, number>) => Array.from({ length: 12 }, (_, i) => weeks[11 - i] ?? 0);
+
+describe('countPerWeek: the active clients («Clientes activos»)', () => {
+  const count = (rows: Partial<RosterActivity>) => countPerWeek(roster(rows), CLIENTS, WEEKS).active;
 
   it('is flat when nobody recorded anything', () => {
     assert.deepEqual(count({}), only({}));
@@ -207,25 +208,63 @@ describe('activeClientsPerWeek', () => {
     assert.deepEqual(count(rows), only({ 1: 2 }));
   });
 
-  it('a Monday belongs to its own week, not to the one before', () => {
-    assert.deepEqual(count({ workoutLogs: [{ user_id: 'a', date: '2026-12-21' }] }), only({ 1: 1 }));
-    assert.deepEqual(count({ workoutLogs: [{ user_id: 'a', date: '2026-12-27' }] }), only({ 1: 1 }));
-    assert.deepEqual(count({ workoutLogs: [{ user_id: 'a', date: '2026-12-28' }] }), only({ 0: 1 }));
+  it('the last week is today and the six days before it', () => {
+    const on = (date: string) => count({ workoutLogs: [{ user_id: 'a', date }] });
+    assert.deepEqual(on('2026-12-30'), only({ 0: 1 }));
+    assert.deepEqual(on('2026-12-24'), only({ 0: 1 }));
+    assert.deepEqual(on('2026-12-23'), only({ 1: 1 }));
+    assert.deepEqual(on('2026-12-17'), only({ 1: 1 }));
+    assert.deepEqual(on('2026-12-16'), only({ 2: 1 }));
   });
 
-  it('a check-off late on Sunday in Santo Domingo is of the week that ends', () => {
-    const late = { user_id: 'a', completed_at: '2026-12-28T03:30:00+00:00' };
+  it('a check-off in the evening counts for that day in Santo Domingo, though it is already tomorrow in UTC', () => {
+    const late = { user_id: 'a', completed_at: '2026-12-24T03:30:00+00:00' };
     assert.deepEqual(count({ completions: [late] }), only({ 1: 1 }));
   });
 
-  it('leaves out what is before the first week, or after the current one', () => {
-    const days = ['2026-10-11', '2027-01-04'];
-    assert.deepEqual(count({ meals: days.map((date) => ({ user_id: 'a', date })) }), only({}));
-    assert.deepEqual(count({ meals: [{ user_id: 'a', date: '2026-10-12' }] }), only({ 11: 1 }));
+  it('a day ahead (a client whose phone is already in tomorrow) is of the last week', () => {
+    assert.deepEqual(count({ meals: [{ user_id: 'a', date: '2026-12-31' }] }), only({ 0: 1 }));
+  });
+
+  it('leaves out what is before the first week', () => {
+    assert.deepEqual(count({ meals: [{ user_id: 'a', date: '2026-10-07' }] }), only({}));
+    assert.deepEqual(count({ meals: [{ user_id: 'a', date: '2026-10-08' }] }), only({ 11: 1 }));
   });
 
   it('counts only the clients of the list: not the coach trying the app', () => {
     const rows = { setLogs: [setLog('coach', '2026-12-23'), setLog('a', '2026-12-23')] };
     assert.deepEqual(count(rows), only({ 1: 1 }));
+  });
+});
+
+describe('countPerWeek: the workouts («Entrenos por semana»)', () => {
+  const count = (rows: Partial<RosterActivity>) => countPerWeek(roster(rows), CLIENTS, WEEKS).workouts;
+
+  for (const { what, rows } of RECORDS) {
+    const workout = !/meal|supplement/.test(what);
+    it(`${what} is ${workout ? 'a workout' : 'not a workout'}`, () => {
+      assert.deepEqual(count(rows), only(workout ? { 1: 1 } : {}));
+    });
+  }
+
+  it('a day a client trained is one workout, however much they did', () => {
+    const rows = {
+      completions: [
+        { user_id: 'a', completed_at: '2026-12-22T15:00:00+00:00' },
+        { user_id: 'a', completed_at: '2026-12-22T15:10:00+00:00' },
+        { user_id: 'a', completed_at: '2026-12-23T15:00:00+00:00' },
+      ],
+      setLogs: [setLog('a', '2026-12-22'), setLog('b', '2026-12-22')],
+    };
+    assert.deepEqual(count(rows), only({ 1: 3 }));
+  });
+
+  it('are of the same weeks and the same clients as the active clients', () => {
+    for (let i = 0; i < 90; i++) {
+      const date = new Date(Date.UTC(2026, 9, 4 + i)).toISOString().slice(0, 10); // 4 October to 1 January
+      const rows = roster({ workoutLogs: [{ user_id: 'a', date }, { user_id: 'coach', date }] });
+      const { active, workouts } = countPerWeek(rows, CLIENTS, WEEKS);
+      assert.deepEqual(workouts, active, date);
+    }
   });
 });

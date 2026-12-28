@@ -6,8 +6,8 @@ import { listClientSummaries } from '@/services/clients';
 import { getRecentActivity } from '@/services/tracking';
 import { getRosterActivity } from '@/services/insights';
 import { isActiveClient } from '@/lib/access';
-import { activeClientsPerWeek, ACTIVITY_WORDS, coachDay, trendWeeks } from '@/lib/client-activity';
-import { buildAttention, buildPulse, lastDays, weeklyAdherence } from '@/lib/insights';
+import { ACTIVITY_WORDS, coachDay, countPerWeek, lastWeeks, TREND_WEEKS } from '@/lib/client-activity';
+import { buildAttention, buildPulse, weeklyAdherence } from '@/lib/insights';
 import { AttentionList, ConsistencyGrid } from '@/components/dashboard/AttentionPanels';
 import { qk } from '@/lib/queryClient';
 import { avatarColor, daysDiff, monthAbbr, relTime } from '@/lib/utils';
@@ -49,16 +49,21 @@ export default function Dashboard() {
 
   const onCreated = () => queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
 
-  // «Clientes activos», the 12-week line: the clients with any activity each
-  // week, by the same rule as «Última actividad» in the clients list. No history
-  // of memberships exists to count.
+  // The two weekly charts count the same clients over the same weeks. «Clientes
+  // activos», the 12-week line: the clients with any activity, by the same rule
+  // as «Última actividad» in the clients list (no history of memberships exists
+  // to count). «Entrenos por semana», the bars: the workouts of the last eight.
   const today = coachDay(new Date());
-  const weeks = useMemo(() => trendWeeks(today), [today]);
-  const trend = useMemo(
-    () => (clients && rosterQuery.data ? activeClientsPerWeek(rosterQuery.data, clients.map((c) => c.id), weeks) : null),
-    [clients, rosterQuery.data, weeks],
-  );
-  // The months under it, each one once.
+  const weeks = useMemo(() => lastWeeks(today, TREND_WEEKS), [today]);
+  const charts = useMemo(() => {
+    if (!clients || !rosterQuery.data) return null;
+    const { active, workouts } = countPerWeek(rosterQuery.data, clients.map((c) => c.id), weeks);
+    const bars = workouts
+      .slice(-8)
+      .map((value, i): WeekBar => ({ label: i === 7 ? 'Esta' : `-${7 - i}`, value, current: i === 7 }));
+    return { line: active, bars };
+  }, [clients, rosterQuery.data, weeks]);
+  // The months under the line, each one once.
   const monthTicks = useMemo(() => weeks.map(monthAbbr).filter((month, i, all) => month !== all[i - 1]), [weeks]);
 
   const stats = useMemo(() => {
@@ -73,23 +78,10 @@ export default function Dashboard() {
       const d = daysDiff(c.membership.expires_at);
       return d >= 0 && d <= 7;
     });
-    // Training days (program sets/check-offs + legacy routine logs), one per
-    // client per day — the old count only saw legacy routine logs.
-    const clientDays: string[] = [];
-    for (const p of pulse?.values() ?? []) clientDays.push(...p.activeDays);
-    const weekStarts = Array.from({ length: 8 }, (_, i) => lastDays(7 * (8 - i))[0]);
-    const weekBars: WeekBar[] = weekStarts.map((start, i) => {
-      const end = i === 7 ? '9999' : weekStarts[i + 1];
-      return {
-        label: i === 7 ? 'Esta' : `-${7 - i}`,
-        value: clientDays.filter((d) => d >= start && d < end).length,
-        current: i === 7,
-      };
-    });
     const adherence = pulse ? weeklyAdherence(pulse) : null;
     const records = [...(pulse?.values() ?? [])].filter((p) => p.record).length;
 
-    return { active, paused, expiring, weekBars, adherence, records };
+    return { active, paused, expiring, adherence, records };
   }, [clients, pulse]);
 
   // Feed merges legacy routine completions (workout_logs, via summaries) with
@@ -220,13 +212,14 @@ export default function Dashboard() {
             <div className="flex items-center gap-1.5">
               <CardTitle>Clientes activos</CardTitle>
               <InfoTip label="A quién cuenta esta gráfica">
-                Cuántos clientes registraron algo en la app cada semana: {ACTIVITY_WORDS}.
+                Cuántos clientes registraron algo en la app cada semana: {ACTIVITY_WORDS}. Las semanas son de 7 días y la
+                última termina hoy, igual que en «Entrenos por semana».
               </InfoTip>
             </div>
             <span className="text-xs text-faint">últimas 12 semanas</span>
           </CardHeader>
           <CardContent>
-            {trend ? <TrendAreaChart data={trend} /> : <Skeleton className="h-[150px] rounded-xl" />}
+            {charts ? <TrendAreaChart data={charts.line} /> : <Skeleton className="h-[150px] rounded-xl" />}
             <div className="mt-2 flex justify-between text-xs text-faint">
               {monthTicks.map((mo, i) => (
                 <span key={i}>{mo}</span>
@@ -240,7 +233,7 @@ export default function Dashboard() {
             <span className="text-xs text-faint">todos los clientes</span>
           </CardHeader>
           <CardContent>
-            {stats ? <WeeklyBarChart data={stats.weekBars} /> : <Skeleton className="h-[150px] rounded-xl" />}
+            {charts ? <WeeklyBarChart data={charts.bars} /> : <Skeleton className="h-[150px] rounded-xl" />}
           </CardContent>
         </Card>
       </div>

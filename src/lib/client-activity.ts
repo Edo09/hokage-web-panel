@@ -1,8 +1,9 @@
 /**
  * What the clients list says a client has («Plan») and when they last did
- * something («Última actividad»), and how many of them were active each week
- * (the home page's «Clientes activos» line). One place for both screens, so
- * they count the same activity.
+ * something («Última actividad»), and the home page's two weekly charts: how
+ * many clients were active («Clientes activos») and how many workouts they did
+ * («Entrenos por semana»). One place, so that they count the same activity, the
+ * same weeks and the same clients.
  *
  * Activity is anything a client records in the app of what they follow: an
  * exercise checked off, a set, an old workout log, a meal («No la comí»
@@ -42,8 +43,6 @@ export function coachDay(at: string | Date): string {
 // and so no time zone, in between.
 const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / DAY;
 const dayKey = (n: number): string => new Date(n * DAY).toISOString().slice(0, 10);
-/** Day 0 (1970-01-01) was a Thursday. */
-const mondayOf = (n: number): number => n - ((n + 3) % 7);
 
 /** A client's newest record of each kind; none = never. */
 export interface NewestRecords {
@@ -82,23 +81,37 @@ export function planOf(c: Pick<ClientSummary, 'activePlans' | 'coachRoutineCount
 
 export const TREND_WEEKS = 12;
 
-/** The Mondays of the last twelve weeks, the current one included, oldest first. */
-export function trendWeeks(today: string): string[] {
-  const monday = mondayOf(dayNumber(today));
-  return Array.from({ length: TREND_WEEKS }, (_, i) => dayKey(monday - 7 * (TREND_WEEKS - 1 - i)));
+/** The first day of each of the last `count` weeks, oldest first. A week is seven
+ *  days and the last one ends today, as «esta semana» means all over the home
+ *  page: counted from Mondays, it would start near zero every Monday. */
+export function lastWeeks(today: string, count: number): string[] {
+  const last = dayNumber(today) - 6;
+  return Array.from({ length: count }, (_, i) => dayKey(last - 7 * (count - 1 - i)));
 }
 
-/** How many of these clients were active in each of `weeks` (their Mondays). */
-export function activeClientsPerWeek(activity: RosterActivity, clientIds: string[], weeks: string[]): number[] {
+/** In each of `weeks` (their first days), how many of these clients were active
+ *  and how many workouts they did: a day a client trained is one, however much
+ *  they did. A day ahead of today (a client whose phone is already in tomorrow)
+ *  is of the last week. */
+export function countPerWeek(
+  activity: RosterActivity,
+  clientIds: string[],
+  weeks: string[],
+): { active: number[]; workouts: number[] } {
   const clients = new Set(clientIds);
-  const active = new Map(weeks.map((monday) => [monday, new Set<string>()]));
-  const add = (clientId: string, day: string) => {
-    if (clients.has(clientId)) active.get(dayKey(mondayOf(dayNumber(day))))?.add(clientId);
+  const first = dayNumber(weeks[0]);
+  const active = weeks.map(() => new Set<string>());
+  const workouts = weeks.map(() => new Set<string>());
+  const add = (clientId: string, day: string, workout: boolean) => {
+    const week = Math.min(Math.floor((dayNumber(day) - first) / 7), weeks.length - 1);
+    if (week < 0 || !clients.has(clientId)) return;
+    active[week].add(clientId);
+    if (workout) workouts[week].add(`${clientId} ${day}`);
   };
-  for (const c of activity.completions) add(c.user_id, coachDay(c.completed_at));
-  for (const s of activity.setLogs) add(s.user_id, s.date);
-  for (const l of activity.workoutLogs) add(l.user_id, l.date);
-  for (const m of activity.meals) add(m.user_id, m.date);
-  for (const s of activity.supplementIntakes) add(s.user_id, s.taken_on);
-  return [...active.values()].map((ids) => ids.size);
+  for (const c of activity.completions) add(c.user_id, coachDay(c.completed_at), true);
+  for (const s of activity.setLogs) add(s.user_id, s.date, true);
+  for (const l of activity.workoutLogs) add(l.user_id, l.date, true);
+  for (const m of activity.meals) add(m.user_id, m.date, false);
+  for (const s of activity.supplementIntakes) add(s.user_id, s.taken_on, false);
+  return { active: active.map((ids) => ids.size), workouts: workouts.map((days) => days.size) };
 }
