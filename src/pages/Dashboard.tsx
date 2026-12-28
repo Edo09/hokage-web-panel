@@ -2,16 +2,18 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, AlertCircle, CheckCircle2, Dumbbell, Medal, Plus, Users } from 'lucide-react';
-import { getClientTrend, listClientSummaries } from '@/services/clients';
+import { listClientSummaries } from '@/services/clients';
 import { getRecentActivity } from '@/services/tracking';
 import { getRosterActivity } from '@/services/insights';
 import { isActiveClient } from '@/lib/access';
+import { activeClientsPerWeek, ACTIVITY_WORDS, coachDay, trendWeeks } from '@/lib/client-activity';
 import { buildAttention, buildPulse, lastDays, weeklyAdherence } from '@/lib/insights';
 import { AttentionList, ConsistencyGrid } from '@/components/dashboard/AttentionPanels';
 import { qk } from '@/lib/queryClient';
 import { avatarColor, daysDiff, monthAbbr, relTime } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatTile } from '@/components/shared/StatTile';
 import { Avatar } from '@/components/shared/Avatar';
@@ -32,40 +34,32 @@ interface FeedItem {
 
 export default function Dashboard() {
   const clientsQuery = useQuery({ queryKey: qk.clientSummaries, queryFn: listClientSummaries });
-  const trendQuery = useQuery({ queryKey: qk.clientTrend, queryFn: getClientTrend });
   const activityQuery = useQuery({ queryKey: qk.recentActivity, queryFn: () => getRecentActivity() });
   const rosterQuery = useQuery({ queryKey: qk.rosterActivity, queryFn: getRosterActivity });
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
 
   const clients = clientsQuery.data;
-  const trend = trendQuery.data ?? [];
   const activity = activityQuery.data;
-  const isError = clientsQuery.isError || trendQuery.isError || activityQuery.isError || rosterQuery.isError;
+  const isError = clientsQuery.isError || activityQuery.isError || rosterQuery.isError;
 
   // Per-client training/nutrition facts → the attention list and grid.
   const pulse = useMemo(() => (rosterQuery.data ? buildPulse(rosterQuery.data) : null), [rosterQuery.data]);
   const attention = useMemo(() => (clients && pulse ? buildAttention(clients, pulse) : null), [clients, pulse]);
 
-  const onCreated = () => {
-    void queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
-    void queryClient.invalidateQueries({ queryKey: qk.clientTrend });
-  };
+  const onCreated = () => queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
 
-  // Month ticks under the 12-week trend chart. Mirrors getClientTrend's
-  // Monday-based window; renders each distinct month once (was hardcoded).
-  const monthTicks = useMemo(() => {
-    const WEEK = 7 * 86_400_000;
-    const monday = new Date();
-    monday.setHours(0, 0, 0, 0);
-    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-    const labels: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      const mo = monthAbbr(new Date(monday.getTime() - (11 - i) * WEEK));
-      if (labels[labels.length - 1] !== mo) labels.push(mo);
-    }
-    return labels;
-  }, []);
+  // «Clientes activos», the 12-week line: the clients with any activity each
+  // week, by the same rule as «Última actividad» in the clients list. No history
+  // of memberships exists to count.
+  const today = coachDay(new Date());
+  const weeks = useMemo(() => trendWeeks(today), [today]);
+  const trend = useMemo(
+    () => (clients && rosterQuery.data ? activeClientsPerWeek(rosterQuery.data, clients.map((c) => c.id), weeks) : null),
+    [clients, rosterQuery.data, weeks],
+  );
+  // The months under it, each one once.
+  const monthTicks = useMemo(() => weeks.map(monthAbbr).filter((month, i, all) => month !== all[i - 1]), [weeks]);
 
   const stats = useMemo(() => {
     if (!clients) return null;
@@ -138,7 +132,6 @@ export default function Dashboard() {
             variant="outline"
             onClick={() => {
               void clientsQuery.refetch();
-              void trendQuery.refetch();
               void rosterQuery.refetch();
             }}
             className="mt-1"
@@ -224,11 +217,16 @@ export default function Dashboard() {
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
         <Card>
           <CardHeader className="flex-row items-baseline justify-between space-y-0">
-            <CardTitle>Clientes activos</CardTitle>
+            <div className="flex items-center gap-1.5">
+              <CardTitle>Clientes activos</CardTitle>
+              <InfoTip label="A quién cuenta esta gráfica">
+                Cuántos clientes registraron algo en la app cada semana: {ACTIVITY_WORDS}.
+              </InfoTip>
+            </div>
             <span className="text-xs text-faint">últimas 12 semanas</span>
           </CardHeader>
           <CardContent>
-            {trend.length ? <TrendAreaChart data={trend} /> : <Skeleton className="h-[150px] rounded-xl" />}
+            {trend ? <TrendAreaChart data={trend} /> : <Skeleton className="h-[150px] rounded-xl" />}
             <div className="mt-2 flex justify-between text-xs text-faint">
               {monthTicks.map((mo, i) => (
                 <span key={i}>{mo}</span>

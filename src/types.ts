@@ -632,9 +632,9 @@ export interface ClientWithMeta extends Client {
 }
 
 /** Lightweight aggregate for the LIST screens (Clients, Dashboard, Memberships).
- *  Deliberately omits routine exercises, meals, and full log rows — the lists
- *  only need routine counts and recent activity, so pulling the full nested
- *  graph for every client was pure waste. */
+ *  Deliberately omits the plans' contents, meals, and full log rows — the lists
+ *  only need what each client is on and when they were last active, so pulling
+ *  the full nested graph for every client was pure waste. */
 export interface ClientSummary extends Client {
   membership: Membership | null;
   /** The store subscription, read-only (Premium). */
@@ -643,9 +643,15 @@ export interface ClientSummary extends Client {
   pendingRequests: ContentRequest[];
   /** null = unknown (the server could not be asked): the old membership rules apply. */
   access: ClientAccess | null;
+  /** Which kinds of plan they have active now. */
+  activePlans: { program: boolean; nutrition: boolean; supplements: boolean };
+  /** The old routines, from before programs. */
   coachRoutineCount: number;
   selfRoutineCount: number;
-  /** Recent workout logs, date-DESC, projected to the fields the lists render. */
+  /** The last day (YYYY-MM-DD) they recorded anything in the app, null = never:
+   *  what counts is in lib/client-activity.ts. */
+  lastActivity: string | null;
+  /** The old workout logs, date-DESC, for the Dashboard's feed. */
   logs: { date: string; routine_name: string }[];
 }
 

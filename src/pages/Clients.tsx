@@ -4,13 +4,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ChevronRight, Inbox, Plus, Search, Users } from 'lucide-react';
 import { listClientSummaries } from '@/services/clients';
 import { isLocked } from '@/lib/access';
+import { ACTIVITY_WORDS, coachDay, lastActivityLabel, planOf } from '@/lib/client-activity';
 import { requestFilter, showRequestChip, type RequestFilter } from '@/lib/requests';
 import { qk } from '@/lib/queryClient';
 import { grantsAccess } from '@/lib/subscription';
-import { avatarColor, cn, expiryInfo, matchesQuery, relTime } from '@/lib/utils';
+import { avatarColor, cn, expiryInfo, matchesQuery } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { FilterChips } from '@/components/ui/filter-chips';
+import { InfoTip } from '@/components/ui/info-tip';
 import { NoAccessPill, RequestPill, SubscriptionPill } from '@/components/shared/AccessBadges';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Avatar } from '@/components/shared/Avatar';
@@ -42,6 +44,7 @@ export default function Clients() {
   const filter: RequestFilter = params.get('filter') === 'requests' ? 'requests' : 'all';
   const setFilter = (id: RequestFilter) => setParams(id === 'all' ? {} : { filter: id }, { replace: true });
   const now = new Date();
+  const today = coachDay(now);
 
   const pendingCount = useMemo(() => requestFilter(clients ?? [], 'requests').length, [clients]);
   const rows = useMemo(
@@ -89,7 +92,12 @@ export default function Clients() {
           <span>Cliente</span>
           <span>Membresía</span>
           <span>Plan</span>
-          <span>Última actividad</span>
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            Última actividad
+            <InfoTip label="Qué cuenta como actividad" className="-my-1">
+              Lo último que registró en la app: {ACTIVITY_WORDS}.
+            </InfoTip>
+          </span>
           <span>Vence</span>
         </div>
 
@@ -97,10 +105,7 @@ export default function Clients() {
           <TableSkeleton cols={5} />
         ) : (
           rows.map((c) => {
-            const coachCount = c.coachRoutineCount;
-            const selfCount = c.selfRoutineCount;
-            // logs arrive date-DESC — newest is [0]
-            const last = c.logs[0] ?? null;
+            const plan = planOf(c);
             const exp = expiryInfo(c.membership);
             // No membership, but a store subscription that grants access.
             const subscribed = !c.membership && c.subscription != null && grantsAccess(c.subscription, now);
@@ -146,19 +151,13 @@ export default function Clients() {
                   {subscribed ? <SubscriptionPill className="px-2.5 py-1 text-xs" /> : <StatusBadge status={c.membership?.status ?? 'none'} />}
                 </span>
                 <span className="hidden min-w-0 items-center gap-1.5 md:flex">
-                  {coachCount > 0 && (
+                  {plan.byCoach && (
                     <span className="flex-none rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">Coach</span>
                   )}
-                  <span className="truncate text-[13px] text-muted-foreground">
-                    {coachCount > 0
-                      ? `${coachCount} ${coachCount === 1 ? 'rutina' : 'rutinas'}`
-                      : selfCount > 0
-                        ? 'Solo propias'
-                        : 'Sin plan'}
-                  </span>
+                  <span className="truncate text-[13px] text-muted-foreground">{plan.label}</span>
                 </span>
                 <span className="hidden whitespace-nowrap text-[13px] text-muted-foreground md:block">
-                  {last ? relTime(last.date) : 'Sin actividad'}
+                  {lastActivityLabel(c.lastActivity, today)}
                 </span>
                 <span className={cn('hidden whitespace-nowrap text-[13px] md:block', TONE_CLASS[exp.tone])}>{exp.label}</span>
                 <ChevronRight className="h-4 w-4 flex-none text-faint md:hidden" />

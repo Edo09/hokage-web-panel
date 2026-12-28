@@ -1,10 +1,12 @@
 /**
- * Coach-wide reads for the dashboard's attention list and consistency grid:
- * every client's active program, recent program activity, recent meals and
- * active nutrition plans, in a handful of queries (not one per client).
+ * Coach-wide reads for the dashboard's attention list, consistency grid and
+ * «Clientes activos» line: every client's active program, recent program
+ * activity, recent meals, supplements taken and active nutrition plans, in a
+ * handful of queries (not one per client).
  * RLS: the coach reads all of these via is_coach() policies.
  */
 import { supabase } from '@/lib/supabaseClient';
+import { TREND_WEEKS } from '@/lib/client-activity';
 
 const DAY = 86_400_000;
 export const toKey = (d: Date): string => {
@@ -35,10 +37,13 @@ export interface RosterActivity {
   completions: { user_id: string; completed_at: string }[];
   workoutLogs: { user_id: string; date: string }[];
   meals: { user_id: string; date: string }[];
+  supplementIntakes: { user_id: string; taken_on: string }[];
   nutritionPlanUsers: string[];
 }
 
-/** PostgREST caps a response at 1000 rows — page until a short page. */
+/** PostgREST caps a response at 1000 rows — page until a short page. The pages
+ *  need an order with no ties (hence the `id` after each date): among rows of
+ *  the same day the server may answer in any order, a different one per page. */
 async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
   const size = 1000;
   const out: T[] = [];
@@ -51,14 +56,14 @@ async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ dat
   }
 }
 
-/** Activity windows: 56 days for "did they train" (8 weekly bars), 90 for
- *  set logs so a record this week can be compared with the weeks before. */
+/** Activity windows: the twelve weeks of the «Clientes activos» line, and 90
+ *  days for set logs so a record this week can be compared with the weeks
+ *  before. buildPulse looks at less of it (56 days of training, 14 of meals). */
 export async function getRosterActivity(): Promise<RosterActivity> {
-  const d56 = keyDaysAgo(56);
+  const trendStart = keyDaysAgo(TREND_WEEKS * 7);
   const d90 = keyDaysAgo(90);
-  const d14 = keyDaysAgo(14);
 
-  const [programs, setLogs, completions, workoutLogs, meals, plans] = await Promise.all([
+  const [programs, setLogs, completions, workoutLogs, meals, supplementIntakes, plans] = await Promise.all([
     supabase
       .from('programs')
       .select('id, user_id, name, start_date, duration_weeks, program_days(id)')
@@ -71,26 +76,44 @@ export async function getRosterActivity(): Promise<RosterActivity> {
         .select('user_id, date, weight_kg, reps, exercise_name, program_exercise:program_exercises(custom_name, exercise:exercises(name))')
         .gte('date', d90)
         .order('date', { ascending: false })
+        .order('id')
         .range(from, to),
     ),
     fetchAll<{ user_id: string; completed_at: string }>((from, to) =>
       supabase
         .from('program_exercise_completions')
         .select('user_id, completed_at')
-        .gte('completed_at', d56)
+        .gte('completed_at', trendStart)
         .order('completed_at', { ascending: false })
+        .order('id')
         .range(from, to),
     ),
     fetchAll<{ user_id: string; date: string }>((from, to) =>
-      supabase.from('workout_logs').select('user_id, date').gte('date', d56).order('date', { ascending: false }).range(from, to),
+      supabase
+        .from('workout_logs')
+        .select('user_id, date')
+        .gte('date', trendStart)
+        .order('date', { ascending: false })
+        .order('id')
+        .range(from, to),
     ),
     fetchAll<{ user_id: string; date: string }>((from, to) =>
       // !inner: only containers holding a row (an undo leaves an empty one).
       supabase
         .from('meals')
         .select('user_id, date, meal_items!inner(id)')
-        .gte('date', d14)
+        .gte('date', trendStart)
         .order('date', { ascending: false })
+        .order('id')
+        .range(from, to),
+    ),
+    fetchAll<{ user_id: string; taken_on: string }>((from, to) =>
+      supabase
+        .from('supplement_intake_logs')
+        .select('user_id, taken_on')
+        .gte('taken_on', trendStart)
+        .order('taken_on', { ascending: false })
+        .order('id')
         .range(from, to),
     ),
     supabase.from('nutrition_plans').select('user_id').eq('status', 'active').not('user_id', 'is', null),
@@ -104,6 +127,7 @@ export async function getRosterActivity(): Promise<RosterActivity> {
     completions,
     workoutLogs,
     meals,
+    supplementIntakes,
     nutritionPlanUsers: [...new Set(((plans.data ?? []) as { user_id: string }[]).map((p) => p.user_id))],
   };
 }

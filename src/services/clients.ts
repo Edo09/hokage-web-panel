@@ -11,10 +11,12 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabaseClient';
 import { bestEffort } from '@/lib/bestEffort';
+import { lastActivity, type NewestRecords } from '@/lib/client-activity';
 import { giveAccessNow, openEndedAccess, renewedUntil, toDateOnly } from '@/lib/memberships';
 import { groupPendingByClient } from '@/lib/requests';
 import { SUBSCRIPTION_COLUMNS } from '@/lib/subscription';
 import { getClientAccess } from '@/services/access';
+import { keyDaysAgo } from '@/services/insights';
 import { listNutritionPlansForClient } from '@/services/nutritionPlans';
 import { listPendingRequests, listPendingRequestsFor } from '@/services/requests';
 import { listSupplementPlansForClient } from '@/services/supplementPlans';
@@ -175,48 +177,145 @@ async function fetchRecentLogs(
   return by;
 }
 
-/** List-screen read: every client with membership, routine counts, and recent
- *  logs — but NONE of the routine exercises, meals, or meal items the old
- *  listClients pulled for every row. The detail screen (getClient) still loads
- *  the full graph on demand. */
+/** The day of each client's newest meal, from a day on. Read newest first, and
+ *  again only for the clients not seen yet: an answer holds 1000 rows at most,
+ *  and a few who register every meal can fill it. */
+async function fetchNewestMealDays(userIds: string[], since: string): Promise<Record<string, string>> {
+  const PAGE = 500;
+  const newest: Record<string, string> = {};
+  let missing = userIds;
+  while (missing.length) {
+    const { data, error } = await supabase
+      .from('meals')
+      // !inner: only containers holding a row (an undo leaves an empty one).
+      .select('user_id, date, meal_items!inner(id)')
+      .in('user_id', missing)
+      .gte('date', since)
+      .order('date', { ascending: false })
+      .limit(PAGE);
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as { user_id: string; date: string }[];
+    for (const m of rows) newest[m.user_id] ??= m.date;
+    if (rows.length < PAGE) break;
+    missing = missing.filter((id) => !newest[id]);
+  }
+  return newest;
+}
+
+/** The newest record of each kind of each client, from a day on. What they
+ *  record of their plans references `profiles` and rides along with it, one row
+ *  of each however many there are; `meals` references auth.users and cannot. */
+async function fetchNewestRecords(userIds: string[], since: string): Promise<Record<string, NewestRecords>> {
+  if (!userIds.length) return {};
+  const [{ data, error }, mealDays] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select(
+        'id, checks:program_exercise_completions(completed_at), sets:workout_set_logs(date), supplements:supplement_intake_logs(taken_on)',
+      )
+      .in('id', userIds)
+      .gte('checks.completed_at', since)
+      .order('completed_at', { referencedTable: 'checks', ascending: false })
+      .limit(1, { referencedTable: 'checks' })
+      .gte('sets.date', since)
+      .order('date', { referencedTable: 'sets', ascending: false })
+      .limit(1, { referencedTable: 'sets' })
+      .gte('supplements.taken_on', since)
+      .order('taken_on', { referencedTable: 'supplements', ascending: false })
+      .limit(1, { referencedTable: 'supplements' }),
+    fetchNewestMealDays(userIds, since),
+  ]);
+  if (error) throw error;
+  const by: Record<string, NewestRecords> = {};
+  for (const p of (data ?? []) as unknown as {
+    id: string;
+    checks: { completed_at: string }[];
+    sets: { date: string }[];
+    supplements: { taken_on: string }[];
+  }[]) {
+    by[p.id] = {
+      checkedOffAt: p.checks[0]?.completed_at,
+      setOn: p.sets[0]?.date,
+      supplementOn: p.supplements[0]?.taken_on,
+      mealOn: mealDays[p.id],
+    };
+  }
+  return by;
+}
+
+/** The same, however long ago: the last two weeks of everyone, then the whole
+ *  history of only those who recorded nothing in them. RLS runs is_coach() once
+ *  per row, so sorting out a year of everyone's takes the server seconds. */
+async function fetchLastRecords(userIds: string[]): Promise<Record<string, NewestRecords>> {
+  const recent = await fetchNewestRecords(userIds, keyDaysAgo(14));
+  const quiet = userIds.filter((id) => !lastActivity(recent[id] ?? {}));
+  return { ...recent, ...(await fetchNewestRecords(quiet, '0001-01-01')) };
+}
+
+type SummaryRow = Client & {
+  membership: Membership | Membership[] | null;
+  active_program: { id: string }[];
+  active_nutrition: { id: string }[];
+  active_supplements: { id: string }[];
+};
+
+/** List-screen read: every client with membership, what plans they are on and
+ *  when they were last active — but NONE of the plans' contents, meals, or meal
+ *  items the old listClients pulled for every row. The detail screen
+ *  (getClient) still loads the full graph on demand. */
 export async function listClientSummaries(): Promise<ClientSummary[]> {
-  const { data: profiles, error } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
-    .select('*, membership:memberships!client_id(*)')
+    // !user_id: a plan also references the coach who assigned it.
+    .select(
+      '*, membership:memberships!client_id(*), active_program:programs!user_id(id), active_nutrition:nutrition_plans!user_id(id), active_supplements:supplement_plans!user_id(id)',
+    )
     .eq('role', 'user')
     // Only coach-managed clients (see 20260722120000_solo_account_type). The
     // project is Hokage-only since the Zyron split, so this is a guard, not a
     // separator — there is no app column to scope on any more.
     .eq('account_type', 'coached')
+    .eq('active_program.status', 'active')
+    .eq('active_nutrition.status', 'active')
+    .eq('active_supplements.status', 'active')
     .order('display_name', { ascending: true, nullsFirst: false });
   if (error) throw error;
 
-  const ids = (profiles ?? []).map((p) => p.id as string);
+  const rows = (data ?? []) as unknown as SummaryRow[];
+  const ids = rows.map((r) => r.id);
   // Premium (requests, subscriptions, access) rides in the same round trip. A
   // failed requests or subscriptions read fails the list, like the others; the
   // access answer never does (see getClientAccess).
-  const [routineFlags, recentLogs, subscriptions, requests, access] = await Promise.all([
+  const [routineFlags, recentLogs, lastRecords, subscriptions, requests, access] = await Promise.all([
     fetchRoutineFlags(ids),
     fetchRecentLogs(ids),
+    fetchLastRecords(ids),
     fetchSubscriptions(ids),
     listPendingRequests(),
     getClientAccess(),
   ]);
   const pending = groupPendingByClient(requests);
 
-  return (profiles ?? []).map((p) => {
-    const id = p.id as string;
-    const membershipEmbed = (p as Record<string, unknown>).membership as Membership | Membership[] | null;
+  return rows.map((r) => {
+    const { membership, active_program, active_nutrition, active_supplements, ...profile } = r;
+    const { id } = profile;
     const flags = routineFlags[id] ?? { coach: 0, self: 0 };
+    const logs = recentLogs[id] ?? [];
     return {
-      ...(p as unknown as Client),
-      membership: Array.isArray(membershipEmbed) ? (membershipEmbed[0] ?? null) : (membershipEmbed ?? null),
+      ...profile,
+      membership: Array.isArray(membership) ? (membership[0] ?? null) : (membership ?? null),
       subscription: subscriptions[id] ?? null,
       pendingRequests: pending.get(id) ?? [],
       access: access?.get(id) ?? null,
+      activePlans: {
+        program: active_program.length > 0,
+        nutrition: active_nutrition.length > 0,
+        supplements: active_supplements.length > 0,
+      },
       coachRoutineCount: flags.coach,
       selfRoutineCount: flags.self,
-      logs: recentLogs[id] ?? [],
+      lastActivity: lastActivity({ ...lastRecords[id], workoutOn: logs[0]?.date }),
+      logs,
     };
   });
 }
@@ -262,39 +361,6 @@ export async function getCoachProfile(): Promise<CoachProfile> {
     avatar_url: data.avatar_url,
     whatsapp: data.whatsapp ?? '',
   };
-}
-
-/** "Active clients" trend, last 12 weeks. No historical membership-status
- *  snapshot table exists, so this uses the real signal that does exist:
- *  distinct clients with ≥1 workout log per week. */
-export async function getClientTrend(): Promise<number[]> {
-  const since = new Date(Date.now() - 12 * 7 * 86_400_000).toISOString().slice(0, 10);
-  const { data, error } = await supabase.from('workout_logs').select('user_id, date').gte('date', since);
-  if (error) throw error;
-
-  const mondayOf = (d: Date) => {
-    const day = (d.getDay() + 6) % 7; // Monday-based
-    const m = new Date(d);
-    m.setHours(0, 0, 0, 0);
-    m.setDate(m.getDate() - day);
-    return m.getTime();
-  };
-  const thisWeekStart = mondayOf(new Date());
-  const WEEK = 7 * 86_400_000;
-
-  return Array.from({ length: 12 }, (_, i) => {
-    const start = thisWeekStart - (11 - i) * WEEK;
-    const end = start + WEEK;
-    const ids = new Set(
-      (data ?? [])
-        .filter((l) => {
-          const t = new Date(l.date).getTime();
-          return t >= start && t < end;
-        })
-        .map((l) => l.user_id),
-    );
-    return ids.size;
-  });
 }
 
 /* ---------------- writes ---------------- */

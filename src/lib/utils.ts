@@ -61,10 +61,10 @@ export const fromDateInput = (v: string): string | null => {
 export const daysDiff = (d: string | Date): number =>
   Math.round((startOfDay(toLocalDate(d)) - startOfDay(new Date())) / 86_400_000);
 
-export const relTime = (d: string | Date): string => {
-  const n = -daysDiff(d);
-  return n <= 0 ? 'Hoy' : n === 1 ? 'Ayer' : `hace ${n} d`;
-};
+/** A whole number of days ago, in words; a day still ahead reads as today. */
+export const daysAgo = (n: number): string => (n <= 0 ? 'Hoy' : n === 1 ? 'Ayer' : `hace ${n} d`);
+
+export const relTime = (d: string | Date): string => daysAgo(-daysDiff(d));
 
 export const money = (n: number | null): string => `RD$ ${Number(n || 0).toLocaleString('en-US')}`;
 

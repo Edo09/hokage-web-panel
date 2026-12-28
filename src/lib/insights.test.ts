@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ClientAccess, ClientSummary, ContentRequest, Membership, MembershipStatus } from '@/types';
-import { buildAttention, type AttentionItem, type ClientPulse } from '@/lib/insights';
-import { keyDaysAgo } from '@/services/insights';
+import { buildAttention, buildPulse, type AttentionItem, type ClientPulse } from '@/lib/insights';
+import { keyDaysAgo, type RosterActivity } from '@/services/insights';
 
 const membership = (clientId: string, status: MembershipStatus, expires_at: string | null = null): Membership => ({
   id: `m-${clientId}`,
@@ -43,8 +43,10 @@ function client(id: string, over: Partial<ClientSummary> = {}): ClientSummary {
     created_at: '2026-10-01T00:00:00Z',
     updated_at: '2026-10-01T00:00:00Z',
     membership: null,
+    activePlans: { program: false, nutrition: false, supplements: false },
     coachRoutineCount: 0,
     selfRoutineCount: 0,
+    lastActivity: null,
     logs: [],
     subscription: null,
     pendingRequests: [],
@@ -89,6 +91,33 @@ const view = (items: AttentionItem[]) => items.map(({ client: c, ...rest }) => (
 const titles = (items: AttentionItem[]) => items.map((i) => i.title);
 
 const CHASE = '10 días sin entrenar';
+
+describe('buildPulse: the roster goes further back (for the twelve-week line) than the pulse looks', () => {
+  const pulse = (over: Partial<RosterActivity>) =>
+    buildPulse({
+      programs: [],
+      setLogs: [],
+      completions: [],
+      workoutLogs: [],
+      meals: [],
+      supplementIntakes: [],
+      nutritionPlanUsers: ['a'],
+      ...over,
+    }).get('a')!;
+  const daysAgoAt = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+
+  it('training counts for 56 days, a check-off and an old workout alike', () => {
+    for (const [days, last] of [[50, keyDaysAgo(50)], [60, null]] as const) {
+      assert.equal(pulse({ completions: [{ user_id: 'a', completed_at: daysAgoAt(days) }] }).lastActive, last, `check-off, ${days} days`);
+      assert.equal(pulse({ workoutLogs: [{ user_id: 'a', date: keyDaysAgo(days) }] }).lastActive, last, `old workout, ${days} days`);
+    }
+  });
+
+  it('a meal counts for 14 days', () => {
+    assert.equal(pulse({ meals: [{ user_id: 'a', date: keyDaysAgo(10) }] }).lastMeal, keyDaysAgo(10));
+    assert.equal(pulse({ meals: [{ user_id: 'a', date: keyDaysAgo(20) }] }).lastMeal, null);
+  });
+});
 
 describe('buildAttention: nothing changes while the switch is off', () => {
   const states = [null, 'active', 'paused', 'expired', 'cancelled'] as const;

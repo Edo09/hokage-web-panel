@@ -77,9 +77,11 @@ export function noticeTime(createdAt: string): string {
 
 /** Whether a Realtime change to coach_notifications is news the page lists show
  *  too, not only the bell: a new request, which is the first row of the
- *  Dashboard's attention list. Anything else the bell hears (a day completed, a
+ *  Dashboard's attention list, or a training day completed, which is that
+ *  client's «Última actividad». Anything else the bell hears (a block ending, a
  *  notice marked read) changes nothing the lists show. */
 export function noticeNeedsListRefresh(change: unknown): boolean {
   const c = change as { eventType?: unknown; new?: { kind?: unknown } | null } | null | undefined;
-  return c?.eventType === 'INSERT' && c.new?.kind === 'content_requested';
+  const kind = c?.new?.kind;
+  return c?.eventType === 'INSERT' && (kind === 'content_requested' || kind === 'day_completed');
 }

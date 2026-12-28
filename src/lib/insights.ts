@@ -51,15 +51,22 @@ export function buildPulse(activity: RosterActivity): Map<string, ClientPulse> {
     }
     return p;
   };
+  // The roster goes back twelve weeks, for the «Clientes activos» line; the
+  // pulse looks at 56 days of training and 14 of meals.
   const d56 = keyDaysAgo(56);
+  const d14 = keyDaysAgo(14);
   const weekStart = keyDaysAgo(6);
 
   for (const s of activity.setLogs) if (s.date >= d56) get(s.user_id).activeDays.add(s.date.slice(0, 10));
-  for (const c of activity.completions) get(c.user_id).activeDays.add(toKey(new Date(c.completed_at)));
-  for (const l of activity.workoutLogs) get(l.user_id).activeDays.add(l.date.slice(0, 10));
+  for (const c of activity.completions) {
+    const day = toKey(new Date(c.completed_at));
+    if (day >= d56) get(c.user_id).activeDays.add(day);
+  }
+  for (const l of activity.workoutLogs) if (l.date >= d56) get(l.user_id).activeDays.add(l.date.slice(0, 10));
   for (const p of out.values()) p.lastActive = [...p.activeDays].sort().at(-1) ?? null;
 
   for (const m of activity.meals) {
+    if (m.date < d14) continue;
     const p = get(m.user_id);
     if (!p.lastMeal || m.date > p.lastMeal) p.lastMeal = m.date.slice(0, 10);
   }

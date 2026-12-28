@@ -115,12 +115,18 @@ describe('noticeNeedsListRefresh', () => {
     assert.equal(noticeNeedsListRefresh(change('INSERT', 'content_requested')), true);
   });
 
+  it('a training day completed is too: it is the client’s last activity', () => {
+    assert.equal(noticeNeedsListRefresh(change('INSERT', 'day_completed')), true);
+  });
+
   it('any other new notice, and any change that is not an insert, is not', () => {
-    for (const kind of ['day_completed', 'inactive', 'block_ending', 'block_ended', 'future_kind']) {
+    for (const kind of ['inactive', 'block_ending', 'block_ended', 'future_kind']) {
       assert.equal(noticeNeedsListRefresh(change('INSERT', kind)), false, kind);
     }
-    assert.equal(noticeNeedsListRefresh(change('UPDATE', 'content_requested')), false, 'marking one read');
-    assert.equal(noticeNeedsListRefresh(change('DELETE', 'content_requested')), false);
+    for (const kind of ['content_requested', 'day_completed']) {
+      assert.equal(noticeNeedsListRefresh(change('UPDATE', kind)), false, `marking one read: ${kind}`);
+      assert.equal(noticeNeedsListRefresh(change('DELETE', kind)), false, kind);
+    }
   });
 
   it('a change it cannot read is not, and never throws', () => {

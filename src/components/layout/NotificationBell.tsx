@@ -69,9 +69,10 @@ export function NotificationBell() {
       subscribeToNotifications((change) => {
         void queryClient.invalidateQueries({ queryKey: qk.coachNotifications });
         // A new request is also the first row of the Dashboard's attention list,
-        // a pill in the clients list and a banner on the client's page: those
-        // are cached for a minute, so an open page would not show what the bell
-        // just announced.
+        // a pill in the clients list and a banner on the client's page, and a
+        // training day completed is the client's last activity in that list:
+        // those are cached for a minute, so an open page would not show what
+        // the bell just announced.
         if (noticeNeedsListRefresh(change)) {
           void queryClient.invalidateQueries({ queryKey: qk.clientSummaries });
           void queryClient.invalidateQueries({ queryKey: qk.clientPages });

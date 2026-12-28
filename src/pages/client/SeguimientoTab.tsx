@@ -206,7 +206,7 @@ export function SeguimientoTab({ client }: { client: ClientWithMeta }) {
           <Metric label="Series" value={summary.totalSets} />
           <Metric label="Hechos" value={summary.totalCompletions} />
           <Metric label="Ejercicios" value={summary.exercises} />
-          {summary.last && <Metric label="Última actividad" value={fmtShort(summary.last)} small />}
+          {summary.last && <Metric label="Último entreno" value={fmtShort(summary.last)} small />}
         </div>
       )}
 
