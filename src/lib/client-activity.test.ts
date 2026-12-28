@@ -19,6 +19,7 @@ const roster = (over: Partial<RosterActivity> = {}): RosterActivity => ({
   meals: [],
   supplementIntakes: [],
   nutritionPlanUsers: [],
+  newestTraining: [],
   ...over,
 });
 const setLog = (user_id: string, date: string) => ({

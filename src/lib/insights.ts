@@ -21,6 +21,8 @@ const daysSinceKey = (key: string): number => {
 export interface ClientPulse {
   /** Local date keys (YYYY-MM-DD) with any training activity, last 56 days. */
   activeDays: Set<string>;
+  /** The last day they trained, however long ago. The old workouts from before
+   *  the roster are not here: they come with the client (`logs`). */
   lastActive: string | null;
   program: {
     id: string;
@@ -57,13 +59,18 @@ export function buildPulse(activity: RosterActivity): Map<string, ClientPulse> {
   const d14 = keyDaysAgo(14);
   const weekStart = keyDaysAgo(6);
 
-  for (const s of activity.setLogs) if (s.date >= d56) get(s.user_id).activeDays.add(s.date.slice(0, 10));
-  for (const c of activity.completions) {
-    const day = toKey(new Date(c.completed_at));
-    if (day >= d56) get(c.user_id).activeDays.add(day);
+  const trained = (id: string, day: string) => {
+    const p = get(id);
+    if (day >= d56) p.activeDays.add(day);
+    if (!p.lastActive || day > p.lastActive) p.lastActive = day;
+  };
+  for (const s of activity.setLogs) trained(s.user_id, s.date.slice(0, 10));
+  for (const c of activity.completions) trained(c.user_id, toKey(new Date(c.completed_at)));
+  for (const l of activity.workoutLogs) trained(l.user_id, l.date.slice(0, 10));
+  for (const { user_id, checks, sets } of activity.newestTraining) {
+    for (const c of checks) trained(user_id, toKey(new Date(c.completed_at)));
+    for (const s of sets) trained(user_id, s.date.slice(0, 10));
   }
-  for (const l of activity.workoutLogs) if (l.date >= d56) get(l.user_id).activeDays.add(l.date.slice(0, 10));
-  for (const p of out.values()) p.lastActive = [...p.activeDays].sort().at(-1) ?? null;
 
   for (const m of activity.meals) {
     if (m.date < d14) continue;
@@ -188,8 +195,13 @@ export function buildAttention(clients: ClientSummary[], pulse: Map<string, Clie
         items.push({ client: c, tone: 'warning', rank: 4, title: 'Sin programa asignado', detail: 'Tiene membresía activa pero ningún bloque activo', action: { label: 'Asignar', href: page(c, 'programs') } });
       }
     } else if (prog.week > 0) {
-      const since = p?.lastActive ? daysSinceKey(p.lastActive) : daysSinceKey(prog.startDate);
-      if (since >= 4) {
+      const inBlock = daysSinceKey(prog.startDate);
+      const oldWorkout = c.logs[0]?.date;
+      const last = (p?.lastActive ?? '') > (oldWorkout ?? '') ? p?.lastActive : oldWorkout;
+      const since = last ? daysSinceKey(last) : inBlock;
+      // Back after more than eight weeks, and the block has just begun: not yet.
+      const justBack = !p?.activeDays.size && inBlock < 4;
+      if (since >= 4 && !justBack) {
         const wa = whatsappLink(c, `Hola ${name}, ¿cómo vas? Hace ${since} días que no registras entreno. ¿Todo bien?`);
         items.push({
           client: c,

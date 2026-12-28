@@ -39,6 +39,9 @@ export interface RosterActivity {
   meals: { user_id: string; date: string }[];
   supplementIntakes: { user_id: string; taken_on: string }[];
   nutritionPlanUsers: string[];
+  /** Each client's newest check-off and newest set, however long ago: the lists
+   *  above start twelve weeks back. */
+  newestTraining: { user_id: string; checks: { completed_at: string }[]; sets: { date: string }[] }[];
 }
 
 /** PostgREST caps a response at 1000 rows — page until a short page. The pages
@@ -58,12 +61,13 @@ export async function fetchAll<T>(page: (from: number, to: number) => PromiseLik
 
 /** Activity windows: the twelve weeks of the «Clientes activos» line, and 90
  *  days for set logs so a record this week can be compared with the weeks
- *  before. buildPulse looks at less of it (56 days of training, 14 of meals). */
+ *  before. buildPulse looks at less of it (56 days of training, 14 of meals).
+ *  «N días sin entrenar» has no window: it takes each client's newest training. */
 export async function getRosterActivity(): Promise<RosterActivity> {
   const trendStart = keyDaysAgo(TREND_WEEKS * 7);
   const d90 = keyDaysAgo(90);
 
-  const [programs, setLogs, completions, workoutLogs, meals, supplementIntakes, plans] = await Promise.all([
+  const [programs, setLogs, completions, workoutLogs, meals, supplementIntakes, plans, newest] = await Promise.all([
     supabase
       .from('programs')
       .select('id, user_id, name, start_date, duration_weeks, program_days(id)')
@@ -117,9 +121,18 @@ export async function getRosterActivity(): Promise<RosterActivity> {
         .range(from, to),
     ),
     supabase.from('nutrition_plans').select('user_id').eq('status', 'active').not('user_id', 'is', null),
+    supabase
+      .from('profiles')
+      .select('user_id:id, checks:program_exercise_completions(completed_at), sets:workout_set_logs(date)')
+      .eq('role', 'user')
+      .order('completed_at', { referencedTable: 'checks', ascending: false })
+      .limit(1, { referencedTable: 'checks' })
+      .order('date', { referencedTable: 'sets', ascending: false })
+      .limit(1, { referencedTable: 'sets' }),
   ]);
   if (programs.error) throw programs.error;
   if (plans.error) throw plans.error;
+  if (newest.error) throw newest.error;
 
   return {
     programs: (programs.data ?? []) as unknown as ActiveProgramRow[],
@@ -129,5 +142,6 @@ export async function getRosterActivity(): Promise<RosterActivity> {
     meals,
     supplementIntakes,
     nutritionPlanUsers: [...new Set(((plans.data ?? []) as { user_id: string }[]).map((p) => p.user_id))],
+    newestTraining: (newest.data ?? []) as unknown as RosterActivity['newestTraining'],
   };
 }
